@@ -36,6 +36,12 @@ const NAME_BAD = /["\\@\n\r\t]/;
 const LIST_MS = 2500;               // ワールドにいる人の一覧（testfor @a）を読む間隔
 const RECHECK_MS = 8000;            // 覚えている ID が正しいか、名前で 1 人ずつ確かめる間隔
 const ADMIN_SHOW_MS = 10 * 60000;   // マイクラで作った部屋の管理キーを、!vc admin で出せる時間
+// 位置の読み方。位置が読めないあいだは、順番に変えてためす（マイクラのアップデートで、前の読み方が通らなくなったとき用）
+//   serial … コマンドを 1 つずつ送る（まとめて送ると、2 つ目からのコマンドに返事をしないマイクラのため）
+//   name   … 名前で 1 人ずつ読むときの書き方: 0 = querytarget @a[name="名前"] ／ 1 = querytarget "名前"
+const POS_WAYS = [{ serial: false, name: 0 }, { serial: true, name: 0 }, { serial: true, name: 1 }, { serial: false, name: 1 }];
+const WAY_TRY_MS = 6000;            // この間に位置が 1 つも読めなかったら、次の読み方にする
+const POS_BROKEN_MS = 20000;        // この間ずっと位置が読めなかったら「位置が読めない」→ そのあいだは全員の声が聞こえる（ロビー）
 // 部屋のルール（管理者設定）
 //   talk   … 観戦者（死んだ人・サイトで観戦者をえらんだ人）の声: none 話せない / near 近くだけ / spectators 観戦者どうし
 //   listen … 観戦者は、生きている人の声を（距離に関係なく）聞ける
@@ -80,25 +86,61 @@ export async function sha256hex(text) {
 const round1 = v => Math.round(Number(v) * 10) / 10;
 
 /**
- * querytarget の返事から、[{ dimension, position:{x,y,z}, uniqueId, yRot }] を取り出す。
- * details は「エスケープされた JSON の文字列」で来る（statusMessage にも同じものが入る）。
+ * querytarget の返事から、ターゲットの配列（[{ dimension, position:{x,y,z}, uniqueId, yRot }, …]）を取り出す。
+ * ふだん details は「エスケープされた JSON の文字列」で来る（statusMessage にも同じものが入る）。
+ * マイクラのアップデートで形が変わっても読めるように、いろいろな形をためす（配列・オブジェクト・1 人分だけ など）。
  */
 export function parseQueryTarget(body) {
-  if (!body || body.statusCode) return null;
-  for (const c of [body.details, body.statusMessage]) {
-    if (Array.isArray(c)) return c;
-    if (typeof c !== "string") continue;
-    const tries = [c, c.replace(/\\n/g, "").replace(/\\"/g, '"')];
-    for (const t of tries) {
+  if (!body || typeof body !== "object" || body.statusCode) return null;
+  const listOf = o => {
+    if (Array.isArray(o)) return o;
+    if (!o || typeof o !== "object") return null;
+    for (const k of ["targets", "entities", "data", "result", "details"]) if (Array.isArray(o[k])) return o[k];
+    return qtEntry(o) ? [o] : null;
+  };
+  const fromText = v => {
+    // 大きな数の ID（16 けた以上）は、JSON.parse で丸められないように文字にしておく
+    const fixed = v.replace(/("(?:uniqueId|uniqueID|unique_id|entityId|id)"\s*:\s*)(-?\d{16,})/g, '$1"$2"');
+    for (const t of [fixed, fixed.replace(/\\n/g, "").replace(/\\"/g, '"')]) {
+      try { const r = listOf(JSON.parse(t)); if (r) return r; } catch (e) { /* 次をためす */ }
       const i = t.indexOf("["), j = t.lastIndexOf("]");
-      if (i < 0 || j <= i) continue;
-      try {
-        const arr = JSON.parse(t.slice(i, j + 1));
-        if (Array.isArray(arr)) return arr;
-      } catch (e) { /* 次をためす */ }
+      if (i >= 0 && j > i) { try { const r = listOf(JSON.parse(t.slice(i, j + 1))); if (r) return r; } catch (e) { /* 次をためす */ } }
+      const a = t.indexOf("{"), b = t.lastIndexOf("}");
+      if (a >= 0 && b > a) { try { const r = listOf(JSON.parse(t.slice(a, b + 1))); if (r) return r; } catch (e) { /* 次をためす */ } }
     }
+    return null;
+  };
+  for (const c of [body.details, body.statusMessage, body.result, body.data, body.targets]) {
+    const r = typeof c === "string" ? fromText(c) : listOf(c);
+    if (r) return r;
   }
   return null;
+}
+
+const DIMS = { overworld: 0, nether: 1, the_nether: 1, end: 2, the_end: 2 };
+/**
+ * ターゲット 1 人分 → { x, y, z, d（ディメンション）, r（向き）, uid, name }。位置が読めなければ null
+ * 位置は { x, y, z } のほか [x, y, z]・"x, y, z" でもよい。ディメンションは数字か "overworld" などの名前
+ */
+export function qtEntry(e) {
+  if (!e || typeof e !== "object") return null;
+  const p = e.position ?? e.pos ?? e.Position ?? e.location;
+  let x, y, z;
+  if (Array.isArray(p)) [x, y, z] = p;
+  else if (p && typeof p === "object") { x = p.x ?? p.X; y = p.y ?? p.Y; z = p.z ?? p.Z; }
+  else if (typeof p === "string") [x, y, z] = p.match(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) || [];
+  else { x = e.x; y = e.y; z = e.z; }
+  x = Number(x); y = Number(y); z = Number(z);
+  if (![x, y, z].every(Number.isFinite)) return null;
+  let d = e.dimension ?? e.dim ?? e.dimensionId;
+  if (typeof d === "string" && !/^-?\d+$/.test(d.trim())) d = DIMS[d.trim().toLowerCase().replace(/^minecraft:/, "")];
+  d = Number(d);
+  const rot = e.rotation && typeof e.rotation === "object" ? (e.rotation.y ?? e.rotation.yaw) : e.rotation;
+  const r = Number(e.yRot ?? e.yaw ?? e.ry ?? rot);
+  let idv = e.uniqueId ?? e.uniqueID ?? e.unique_id ?? e.entityId ?? e.entityUniqueId;
+  if (idv == null && /^-?\d+$/.test(String(e.id ?? ""))) idv = e.id;   // id が "minecraft:player" のような種類の名前のときは使わない
+  const nm = e.name ?? e.nameTag ?? e.playerName;
+  return { x, y, z, d: Number.isFinite(d) ? d : 0, r: Number.isFinite(r) ? r : 0, uid: idv != null && idv !== "" ? String(idv) : "", name: typeof nm === "string" ? nm : "" };
 }
 
 /** 距離で音量を決める（ブラウザと同じ計算。テスト用にここにも置く） */
@@ -118,7 +160,7 @@ export function gainFor(me, other, radius) {
  * ルールつきの聞こえ方（ブラウザと同じ計算）。me が other の声をどれだけの大きさで聞くか（0〜1）
  *   p = { pos: { x, y, z, d } | null, dead: 死んでいる, spec: サイトの観戦者, inGame: ワールドにいる（testfor @a に名前がある） }
  */
-export function gainRule(me, other, radius, rules, world = true) {
+export function gainRule(me, other, radius, rules, world = true, posBroken = false) {
   rules = rules || DEFAULT_RULES;
   if (!world) return 1;                                   // ワールドがつながっていない → ロビー
   const ghost = p => !!(p.spec || p.dead);
@@ -126,7 +168,8 @@ export function gainRule(me, other, radius, rules, world = true) {
   const mg = ghost(me), og = ghost(other);
   if (!mg && !og) {
     // どちらもゲームにいない → ロビー（ワールドにいる人は、位置が分からないあいだも聞こえないようにする）
-    if (!me.pos && !other.pos) return me.inGame || other.inGame ? 0 : 1;
+    // （マイクラから位置が読めなくなっているあいだ posBroken は、だれも聞こえなくならないように、ロビーにする）
+    if (!me.pos && !other.pos) return (me.inGame || other.inGame) && !posBroken ? 0 : 1;
     return dist();
   }
   if (og) {                                               // 相手が観戦者
@@ -489,6 +532,15 @@ export const webMethods = {
       this.tell(mcws, sender, `§a[近接VC] 部屋番号: §e§l${this.cfg.roomId}§r§a　${site ? site + "/talk/ " : "サイト"}で番号を入れてね`);
       return;
     }
+    if (cmd === "!vc debug") {
+      // 位置の読みとりの様子（うまく動かないときに、スクショを送ってもらう用）
+      const p = this.webPos;
+      const way = p ? (p.way || 0) : 0;
+      const ok = p && p.posOkAt ? `${Math.round((Date.now() - p.posOkAt) / 1000)} 秒前` : "まだ";
+      const err = p && p.qtErr ? `${p.qtErr.kind} ${p.qtErr.code}: ${p.qtErr.raw}` : "なし";
+      this.tell(mcws, sender, `§7[近接VC] 位置: 読み方 ${way + 1}/${POS_WAYS.length}・最後に読めた: ${ok}・サイトの人: ${p ? (p.members || []).length : 0}\n§7最後のエラー: ${err.slice(0, 240)}`);
+      return;
+    }
     if (cmd === "!vc admin") {
       const show = this.cfg.adminShow;
       if (show && show.fallback && Date.now() < show.until) {
@@ -660,8 +712,64 @@ export const webMethods = {
   // ---- 位置を読む（querytarget）----
   webStartPos() {
     if (!this.webPos) this.webPos = { pending: new Map(), sentAt: 0, timer: null, pos: {}, retry: new Map(), perName: false, lastSend: 0, players: [], listAt: 0,
-      alive: new Set(), aliveOk: false, members: [] };
+      alive: new Set(), aliveOk: false, members: [], queue: [], got: 0, way: 0, waySince: Date.now(), startedAt: Date.now(), posOkAt: 0, broken: "", qtErr: null };
     this.webPosTick();
+  },
+  /** いまの読み方 */
+  webWay() { return POS_WAYS[(this.webPos && this.webPos.way) || 0]; },
+  /** 名前で 1 人の位置を読むコマンド */
+  webNameCmd(name) { return this.webWay().name === 1 ? `querytarget ${quoteName(name)}` : `querytarget @a[name=${quoteName(name)}]`; },
+  /** 次の読み方にする（位置が読めない・返事がこないとき） */
+  webNextWay(why) {
+    const p = this.webPos;
+    if (!p) return;
+    p.way = ((p.way || 0) + 1) % POS_WAYS.length;
+    p.waySince = Date.now();
+    p.perName = false;      // 読み方を変えたら、まとめて読む（ID で読む）のも、もう一度ためす
+    p.retry.clear();        // 名前で読むのも、すぐためす
+    console.log(JSON.stringify({ ev: "pos_way", way: p.way, why }));
+  },
+  /** コマンドを送る。1 つずつ送る読み方のときは、ならべておいて、返事がきたら次を送る（webStep） */
+  webSendJobs(ws, jobs) {
+    const p = this.webPos;
+    p.queue = []; p.got = 0;
+    if (!jobs.length) return;
+    if (this.webWay().serial) { p.queue = jobs.slice(1); jobs = jobs.slice(0, 1); }
+    for (const [cmd, job] of jobs) p.pending.set(this.mcCommand(ws, cmd), job);
+    p.sentAt = Date.now();
+  },
+  /** 返事を 1 つ受けとったあと: 次のコマンドを送る。全部そろったら、位置をブラウザに送って、次の読みとりを予約 */
+  webStep() {
+    const p = this.webPos;
+    if (!p) return;
+    p.got = (p.got || 0) + 1;
+    if (!p.pending.size && p.queue && p.queue.length) {
+      const ws = this.socket();
+      if (ws) {
+        const [cmd, job] = p.queue.shift();
+        p.pending.set(this.mcCommand(ws, cmd), job);
+        p.sentAt = Date.now();
+        return;
+      }
+      p.queue = [];
+    }
+    if (!p.pending.size) { this.webSendPositions(); this.webSchedule(); }
+  },
+  /** 位置が読めないあいだの表示（ブラウザに「位置が読めません」と出し、全員の声が聞こえるようにする） */
+  webCheckBroken(now, inGameMembers) {
+    const p = this.webPos;
+    const broken = inGameMembers.length && now - Math.max(p.posOkAt || 0, p.startedAt || 0) > POS_BROKEN_MS
+      ? (p.qtErr ? String(p.qtErr.text || p.qtErr.code || "エラー").slice(0, 80) : "マイクラから返事がありません")
+      : "";
+    if (broken === p.broken) return;
+    const was = p.broken;
+    p.broken = broken;
+    if (broken && !was) {
+      console.log(JSON.stringify({ ev: "pos_broken", way: p.way, err: p.qtErr }));
+      const ws = this.socket();
+      if (ws && !p.brokenNoted) { p.brokenNoted = true; this.noteTry({ kind: "error", text: `⚠ マイクラから位置（querytarget）が読めません: ${broken}`, scheme: this.att(ws).scheme }).catch(() => {}); }
+    }
+    this.webSendPositions(true);
   },
   webStopPos() {
     if (this.webPos && this.webPos.timer) clearTimeout(this.webPos.timer);
@@ -679,26 +787,38 @@ export const webMethods = {
     if (!p || !ws || !this.att(ws).init) return;
     const now = Date.now();
     if (p.pending.size && now - p.sentAt < POS_STALL_MS) return;
-    p.pending.clear();
+    if (p.pending.size) {
+      // 返事がこなかった。まとめて送ったうちの一部にだけ返事がきた → 2 つ目からを捨てるマイクラ → 1 つずつ送る読み方へ
+      p.lost = (p.lost || 0) + 1;
+      if (p.got > 0 && !this.webWay().serial) {
+        while (!POS_WAYS[p.way || 0].serial) p.way = ((p.way || 0) + 1) % POS_WAYS.length;
+        p.waySince = now;
+        console.log(JSON.stringify({ ev: "pos_way", way: p.way, why: "一部のコマンドに返事がない" }));
+      }
+    }
+    p.pending.clear(); p.queue = [];
     const w = await this.webLoad();
     const socks = this.webSockets();
     // サイトにだれもいない → 休む（だれかが来たら webHello が起こす）
     if (!socks.length) { p.pos = {}; p.idle = true; return; }
     p.idle = false;
-    // ワールドにいる人の一覧（「自分を選択」用）
-    if (socks.length && now - p.listAt >= LIST_MS) {
-      p.listAt = now;
-      p.pending.set(this.mcCommand(ws, "testfor @a"), { kind: "list" });
-    }
+    const jobs = [];   // [コマンド, 返事の読み方]。だいじなもの（位置）から順に
     const members = [...new Set(socks.filter(s => this.att(s).verified && !this.att(s).spec).map(s => this.att(s).name))];
+    const listDue = now - p.listAt >= LIST_MS;
+    if (listDue) p.listAt = now;
     if (!members.length) {
       p.pos = {};
-      if (p.pending.size) { p.sentAt = now; return; }                      // 一覧の返事を待つ
+      // ワールドにいる人の一覧（「自分を選択」用）
+      if (listDue) { this.webSendJobs(ws, [["testfor @a", { kind: "list" }]]); return; }
       this.webSchedule(1000); return;                                     // だれもいないときは、ゆっくり
     }
     p.members = members;
-    // 生きている人（@e は死んでいる人をえらばない。@a はえらぶ）→ 一覧（@a）にいて、ここにいない人 = 死んでいる
-    p.pending.set(this.mcCommand(ws, "testfor @e[type=player]"), { kind: "alive" });
+    // 位置が読めているか。読めないあいだは、読み方を変えてためす（マイクラのアップデートで読み方が変わったとき用）
+    const inList = new Set(p.players.map(n => n.toLowerCase()));
+    const inGameMembers = members.filter(n => inList.has(n.toLowerCase()));
+    if (inGameMembers.length && now - Math.max(p.posOkAt || 0, p.waySince || 0) > WAY_TRY_MS) this.webNextWay("位置が読めない");
+    this.webCheckBroken(now, inGameMembers);
+    if (!p.perName) jobs.push(["querytarget @a", { kind: "all" }]);
     // ID（uniqueId）が分からない人は、名前で 1 人ずつ読む（ゲームにいなかった人は 5 秒おき）
     let n = 0;
     for (const name of members) {
@@ -708,7 +828,7 @@ export const webMethods = {
       if (!p.perName && now - last < NAME_RETRY_MS) continue;
       if (++n > 12) break;
       p.retry.set(lower, now);
-      p.pending.set(this.mcCommand(ws, `querytarget @a[name=${quoteName(name)}]`), { kind: "name", lower, name });
+      jobs.push([this.webNameCmd(name), { kind: "name", lower, name }]);
     }
     // 覚えている ID が、いまもその人のものか、ときどき名前で確かめる（ちがっていたら、返事で ID を直す）
     if (!p.perName && n === 0 && now - (p.recheckAt || 0) >= RECHECK_MS) {
@@ -716,12 +836,22 @@ export const webMethods = {
       if (known.length) {
         const name = known[(p.rr = ((p.rr || 0) + 1)) % known.length];
         p.recheckAt = now;
-        p.pending.set(this.mcCommand(ws, `querytarget @a[name=${quoteName(name)}]`), { kind: "name", lower: name.toLowerCase(), name });
+        jobs.push([this.webNameCmd(name), { kind: "name", lower: name.toLowerCase(), name }]);
       }
     }
-    if (!p.perName) p.pending.set(this.mcCommand(ws, "querytarget @a"), { kind: "all" });
-    p.sentAt = now;
+    // 生きている人（@e は死んでいる人をえらばない。@a はえらぶ）→ 一覧（@a）にいて、ここにいない人 = 死んでいる
+    jobs.push(["testfor @e[type=player]", { kind: "alive" }]);
+    if (listDue) jobs.push(["testfor @a", { kind: "list" }]);
+    this.webSendJobs(ws, jobs);
     if (!p.pending.size) this.webSchedule();
+  },
+  /** querytarget がうまくいかなかったことを覚えておく（!vc debug・ログ用） */
+  webQtFail(job, body) {
+    const p = this.webPos;
+    const raw = JSON.stringify(body || {}).slice(0, 300);
+    p.qtErr = { at: Date.now(), kind: job.kind, code: body && body.statusCode, text: String((body && body.statusMessage) || "").slice(0, 160), raw };
+    const now = Date.now();
+    if (now - (p.qtLoggedAt || 0) > 300000) { p.qtLoggedAt = now; console.log(JSON.stringify({ ev: "qt_fail", way: p.way, kind: job.kind, raw })); }
   },
   /** querytarget の返事。位置のときは true を返す */
   async webOnResponse(requestId, body) {
@@ -737,51 +867,55 @@ export const webMethods = {
     if (job.kind === "alive") {
       // 0 = だれか生きている（名前の一覧）／それ以外 = 生きている人がいない（全員死んでいる・だれもいない）
       p.alive = new Set(body && body.statusCode === 0 && Array.isArray(body.victim) ? body.victim.map(n => String(n).toLowerCase()) : []);
-      p.aliveOk = true;
-      if (!p.pending.size) { this.webSendPositions(); this.webSchedule(); }
+      p.aliveOk = !(body && body.mcError);   // コマンドのエラー（返事の形がちがう）のときは、死んだ人の見分けに使わない
+      this.webStep();
       return true;
     }
     if (job.kind === "list") {
       const names = body && body.statusCode === 0 && Array.isArray(body.victim)
         ? [...new Set(body.victim.map(String).filter(n => n && n.length <= 32 && !NAME_BAD.test(n)))].sort((x, y) => x.localeCompare(y)).slice(0, 100)
         : [];
+      if (body && body.mcError) { this.webStep(); return true; }    // エラーのときは、前の一覧のまま
       if (names.join("\n") !== p.players.join("\n")) { p.players = names; this.webSendPlayers(); }
-      if (!p.pending.size) { this.webSendPositions(); this.webSchedule(); }
+      this.webStep();
       return true;
     }
     const w = await this.webLoad();
     const list = parseQueryTarget(body);
     const at = Date.now();
-    const entry = e => {
-      const pos = e && e.position;
-      if (!pos || !Number.isFinite(Number(pos.x))) return null;
-      return { x: round1(pos.x), y: round1(pos.y), z: round1(pos.z), d: Number(e.dimension) || 0, r: round1(e.yRot || 0), at };
-    };
+    const entry = q => (q ? { x: round1(q.x), y: round1(q.y), z: round1(q.z), d: q.d, r: round1(q.r), at } : null);
+    const inList = new Set(p.players.map(n => n.toLowerCase()));
     if (job.kind === "name") {
-      if (list && list.length === 1) {
-        const uid = list[0].uniqueId != null ? String(list[0].uniqueId) : "";
-        if (uid && !p.perName && w.uids[job.lower] !== uid) { w.uids[job.lower] = uid; await this.webSave("uids"); }
-        const e = entry(list[0]);
-        if (e) p.pos[job.lower] = e;
+      const q = list && list.length === 1 ? qtEntry(list[0]) : null;
+      if (q) {
+        if (q.uid && !p.perName && w.uids[job.lower] !== q.uid) { w.uids[job.lower] = q.uid; await this.webSave("uids"); }
+        p.pos[job.lower] = entry(q);
+        p.posOkAt = at;
         p.retry.delete(job.lower);
       } else {
-        delete p.pos[job.lower];   // ゲームにいない
+        delete p.pos[job.lower];   // ゲームにいない（または読めなかった）
+        // ワールドにいるのに読めなかった → エラーとして覚えておく
+        if (inList.has(job.lower) || (body && body.mcError) || (list && list.length)) this.webQtFail(job, body);
       }
     } else if (list) {
-      const byUid = new Map(list.filter(e => e && e.uniqueId != null).map(e => [String(e.uniqueId), e]));
-      if (list.length && !byUid.size) p.perName = true;   // ID が来ない → 名前で 1 人ずつ読む
+      const qs = list.map(qtEntry).filter(Boolean);
+      if (list.length && !qs.length) this.webQtFail(job, body);           // 返事はあるのに、位置の形が読めない
+      const byUid = new Map(qs.filter(q => q.uid).map(q => [q.uid, q]));
+      if (qs.length && !byUid.size && !qs.some(q => q.name)) p.perName = true;   // ID も名前も来ない → 名前で 1 人ずつ読む
       const fresh = {};
       for (const [lower, uid] of Object.entries(w.uids)) {
-        const e = byUid.get(uid);
-        if (e) { const v = entry(e); if (v) fresh[lower] = v; }
+        const q = byUid.get(uid);
+        if (q) fresh[lower] = entry(q);
       }
+      // 名前が入っている形なら、名前でそのまま使う（ID がいらない）
+      for (const q of qs) if (q.name && !fresh[q.name.toLowerCase()]) fresh[q.name.toLowerCase()] = entry(q);
+      if (Object.keys(fresh).length) p.posOkAt = at;
       // 名前で読んだばかりの人は残す
       for (const [lower, v] of Object.entries(p.pos)) if (!fresh[lower] && at - v.at < 1000 && !w.uids[lower]) fresh[lower] = v;
       p.pos = fresh;
       // ワールドにいるのに、覚えている ID で見つからない人（ワールドが変わった・入り直した）→ ID を忘れて、名前で読み直す。
       // これをしないと、その人の位置がずっと分からないまま（前は「ロビー」になり、どれだけ離れても聞こえていた）
       if (!p.perName) {
-        const inList = new Set(p.players.map(n => n.toLowerCase()));
         let changed = false;
         for (const name of p.members || []) {
           const lower = name.toLowerCase();
@@ -789,11 +923,10 @@ export const webMethods = {
         }
         if (changed) await this.webSave("uids");
       }
+    } else {
+      this.webQtFail(job, body);    // エラー・読めない形
     }
-    if (!p.pending.size) {
-      this.webSendPositions();
-      this.webSchedule();
-    }
+    this.webStep();
     return true;
   },
   /** 死んでいる人（小文字の名前）: アドオンのグループ 31 ・または一覧（@a）にいて生きている人（@e）にいない */
@@ -831,6 +964,6 @@ export const webMethods = {
     const dead = this.webDeadSet();
     const out = {};
     for (const [lower, v] of Object.entries(p.pos)) out[lower] = [v.x, v.y, v.z, v.d, v.r, dead.has(lower) ? 1 : 0];
-    this.webBroadcast({ t: "pos", at: now, p: out, inGame: p.players.map(n => n.toLowerCase()), dead: [...dead] });
+    this.webBroadcast({ t: "pos", at: now, p: out, inGame: p.players.map(n => n.toLowerCase()), dead: [...dead], broken: p.broken || "" });
   },
 };

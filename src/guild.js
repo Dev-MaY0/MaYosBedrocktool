@@ -28,6 +28,7 @@ const BDS_STALE_DEFAULT_MS = 60000; // BDS からの送信がこれだけ止ま�
 const LINK_TTL_MS = 10 * 60000;   // 紐付けコードの有効時間
 const ENC_TIMEOUT_MS = 6000;      // 暗号化の準備をこれだけ待つ
 const ENC_BROKEN_MS = 60 * 60000; // 暗号化がうまくいかなかったら、この間は暗号化なしでつなぐ
+const TAG_POLL_WEB_MS = 30000;    // サイトの部屋: 近接VC アドオンが見つかっていないときに、アドオンのグループを読む間隔
 const MAX_TRIES = 10;             // 「接続の記録」を残す数
 const DEFAULT_RADIUS = 20;
 const TAGS = ["pcvc_on", "pcvc_b0", "pcvc_b1", "pcvc_b2", "pcvc_b3", "pcvc_b4"];
@@ -499,6 +500,7 @@ export class GuildRoom {
     const pending = new Map();
     for (const tag of TAGS) pending.set(this.mcCommand(ws, `testfor @a[tag=${tag}]`), tag);
     this.poll = { at: Date.now(), pending, results: {} };
+    this.pollStartedAt = Date.now();
   }
 
   async webSocketMessage(ws, message) {
@@ -540,6 +542,8 @@ export class GuildRoom {
     } else if (h.messagePurpose === "event" && h.eventName === "PlayerMessage") {
       await this.onChat(ws, b);
     } else if (h.messagePurpose === "error") {
+      // コマンドのエラー（書き方がちがう・使えないコマンドなど）。位置の読みとりのコマンドなら、そちらで「読めなかった」としてあつかう
+      if (this.webPos && h.requestId && await this.webOnResponse(h.requestId, { ...b, statusCode: b.statusCode || -1, mcError: true })) return;
       console.log("minecraft error", JSON.stringify(b));
       const a = this.att(ws);
       if (!a.errNoted) {
@@ -561,6 +565,7 @@ export class GuildRoom {
       desired.set(lower, { name, room });
     }
     this.desired = desired;
+    if (desired.size) this.addonSeen = true;   // 近接VC アドオンが入っている（グループで読む）
     this.lastUpdate = Date.now();
   }
 
@@ -652,7 +657,10 @@ export class GuildRoom {
         await this.storage.setAlarm(now + WEB_IDLE_MS);
         return;
       }
-      if (!this.poll || now - this.poll.at > 6000) this.startPoll(ws);
+      // アドオンのグループ（testfor @a[tag=…] を 6 つ）。サイトの部屋で近接VC アドオンが見つかっていないときは 30 秒おき
+      // （コマンドをたくさん送ると、マイクラが返事をしなくなることがあるので、位置を読むコマンドを優先する）
+      const tagEvery = this.isWebRoom() && !this.addonSeen ? TAG_POLL_WEB_MS : 0;
+      if ((!this.poll || now - this.poll.at > 6000) && now - (this.pollStartedAt || 0) >= tagEvery) this.startPoll(ws);
       // サイト内VC: 位置を読むのが止まっていたら、やり直す（部屋がメモリから消えたあとなど）
       if (this.isWebRoom()) { if (!this.webPos) this.webStartPos(); else await this.webPosTick(); }
       await this.storage.setAlarm(now + POLL_MS);

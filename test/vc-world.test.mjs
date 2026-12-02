@@ -4,6 +4,8 @@
 //   ・ワールドにいるのに位置が分からない人をロビーにしない（どれだけ離れても聞こえていた）
 //   ・覚えている ID が古くなった人（ワールドが変わった・入り直した）を、名前で読み直す
 //   ・距離・ディメンションの表示は、ふだん「非表示」
+//   ・マイクラが変わっても位置が読めるように（まとめて送ると返事をしない・querytarget の書き方や返事の形がちがう）
+//   ・どうしても位置が読めないときは「位置が読めません」→ 全員の声が聞こえる（だれも聞こえなくならない）
 //  ニセの Minecraft（/wsserver）とブラウザ（WebSocket）を、workerd につないでためします。
 //
 //  使い方（cloudflare フォルダで）:  npm install && node test/vc-world.test.mjs
@@ -25,7 +27,7 @@ let fail = 0;
 const check = (c, m) => { console.log((c ? "  ok  " : "  NG  ") + m); if (!c) fail++; };
 
 // ---- 1) 計算だけのテスト（ブラウザと同じ式）----
-const { gainRule, cleanRules, DEFAULT_RULES } = await import(pathToFileURL(path.join(ROOT, "src", "webvc.js")).href);
+const { gainRule, cleanRules, DEFAULT_RULES, parseQueryTarget, qtEntry } = await import(pathToFileURL(path.join(ROOT, "src", "webvc.js")).href);
 {
   const R = DEFAULT_RULES;
   const at = (x, extra = {}) => ({ pos: { x, y: 64, z: 0, d: 0 }, dead: false, spec: false, inGame: true, ...extra });
@@ -47,6 +49,20 @@ const { gainRule, cleanRules, DEFAULT_RULES } = await import(pathToFileURL(path.
   check(gainRule(at(1, { dead: true }), at(500), 20, { ...R, listen: true }) === 1, "「観戦者は生きている人の声を聞ける」→ 聞こえる");
   check(gainRule(at(1, { dead: true }), at(2, { dead: true }), 20, { ...R, talk: "none" }) === 0, "「話せない」→ 死んだ人どうしも聞こえない");
   check(gainRule(at(1, { dead: true }), at(500, { dead: true }), 20, { ...R, talk: "near" }) === 0, "「近くだけ」→ 遠くの死んだ人は聞こえない");
+  check(gainRule({ ...out, inGame: true }, { ...out, inGame: true }, 20, R, true, true) === 1, "位置が読めない（posBroken）あいだは、ワールドの人どうしも聞こえる");
+  check(gainRule({ ...out, inGame: true }, { ...out, inGame: true, dead: true }, 20, R, true, true) === 0, "（死んだ人の声は、そのときも聞こえない）");
+
+  // querytarget の返事の、いろいろな形
+  const q1 = parseQueryTarget({ statusCode: 0, details: '[{"dimension":0,"position":{"x":1.5,"y":64,"z":-2},"uniqueId":"-4294967295","yRot":90}]' });
+  check(q1 && qtEntry(q1[0]).x === 1.5 && qtEntry(q1[0]).uid === "-4294967295" && qtEntry(q1[0]).r === 90, "querytarget: ふだんの形");
+  const q2 = parseQueryTarget({ statusCode: 0, statusMessage: 'Target data: [{"dimension":"minecraft:nether","position":[10,70,20],"uniqueId":-12884901887}]' });
+  check(q2 && qtEntry(q2[0]).z === 20 && qtEntry(q2[0]).d === 1 && qtEntry(q2[0]).uid === "-12884901887", "querytarget: 位置が [x,y,z]・ディメンションが名前・ID が数");
+  const q3 = parseQueryTarget({ statusCode: 0, details: '{"position":{"x":3,"y":4,"z":5},"uniqueId":1234567890123456789,"rotation":{"y":-45}}' });
+  check(q3 && qtEntry(q3[0]).uid === "1234567890123456789" && qtEntry(q3[0]).r === -45, "querytarget: 1 人分だけ {…}・大きな ID も丸めない");
+  const q4 = parseQueryTarget({ statusCode: 0, details: { targets: [{ name: "Alice", pos: { x: 1, y: 2, z: 3 } }] } });
+  check(q4 && qtEntry(q4[0]).name === "Alice" && qtEntry(q4[0]).y === 2, "querytarget: オブジェクトの中の配列・名前つき");
+  check(parseQueryTarget({ statusCode: -2147352576, statusMessage: "No targets matched selector" }) === null, "querytarget: エラーは null");
+  check(qtEntry({ id: "minecraft:player", position: { x: 0, y: 0, z: 0 } }).uid === "", "id が種類の名前（minecraft:player）のときは ID に使わない");
 }
 
 // ---- 2) workerd で動かす ----
@@ -89,18 +105,36 @@ let ipN = 0;
 const post = (p, body) => fetch(BASE + p, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json", "CF-Connecting-IP": `10.4.0.${++ipN}` } });
 
 /** ニセの Minecraft（/wsserver）。commandRequest に、ワールドの様子で返事をする */
+//   world.mode: "normal" ／ "throttle"（返事をするまでのあいだに来たコマンドは捨てる = まとめて送ると 2 つ目から返事がない）
+//               "changed"（querytarget @a と @a[name=…] は書き方のエラー・querytarget "名前" だけ通る・位置は [x,y,z]）
+//               "broken"（querytarget はぜんぶエラー）
 function fakeMinecraft(url, world) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(url);
     const seen = [];
-    const reply = (id, body) => ws.send(JSON.stringify({ header: { requestId: id, messagePurpose: "commandResponse", version: 1 }, body }));
+    let busy = false;
+    const send = (id, purpose, body) => ws.send(JSON.stringify({ header: { requestId: id, messagePurpose: purpose, version: 1 }, body }));
+    const reply = (id, body) => {
+      if (world.mode !== "throttle") return send(id, "commandResponse", body);
+      busy = true;
+      setTimeout(() => { busy = false; try { send(id, "commandResponse", body); } catch (e) { /* 閉じた */ } }, 8);
+    };
+    const syntaxError = id => send(id, "error", { statusCode: -2147483648, statusMessage: "Syntax error: Unexpected \"querytarget\"" });
     ws.onmessage = e => {
       let m; try { m = JSON.parse(e.data); } catch (err) { return; }
       const h = m.header || {}, line = (m.body && m.body.commandLine) || "";
       if (h.messagePurpose !== "commandRequest") return;
+      if (world.mode === "throttle" && busy) { seen.push("(drop) " + line); return; }
       seen.push(line);
       const all = Object.keys(world.players);
       const info = n => ({ dimension: world.players[n].d || 0, position: { x: world.players[n].x, y: 64, z: 0 }, uniqueId: world.players[n].uid, yRot: 0 });
+      if (/^querytarget /.test(line) && world.mode === "broken") return syntaxError(h.requestId);
+      if (/^querytarget /.test(line) && world.mode === "changed") {
+        const bare = /^querytarget "([^"]+)"$/.exec(line);
+        if (!bare) return syntaxError(h.requestId);
+        const pl = world.players[bare[1]];
+        return reply(h.requestId, pl ? { statusCode: 0, statusMessage: `Target data: [{"dimension":"minecraft:overworld","position":[${pl.x},64,0],"uniqueId":${pl.uid}}]` } : { statusCode: -2147352576 });
+      }
       if (line === "testfor @a") return reply(h.requestId, all.length ? { statusCode: 0, victim: all } : { statusCode: -2147352576 });
       if (line === "testfor @e[type=player]") {
         const alive = all.filter(n => !world.players[n].dead);
@@ -201,6 +235,53 @@ try {
 
   for (const b of Object.values(socks)) b.ws.close();
   mc2.ws.close();
+
+  // ---- マイクラが変わっても位置が読めるか ----
+  async function roomWith(mode, names) {
+    const rm = await (await post("/api/web/rooms", { name: "読み方テスト " + mode })).json();
+    const hs = await (await post("/api/web/host", { r: rm.roomId, hostKey: rm.hostKey })).json();
+    const wd = { mode, players: {} };
+    names.forEach((n, i) => { wd.players[n] = { uid: String(-4294967295 * (i + 1)), x: i * 10 }; });
+    const fm = await fakeMinecraft(`ws://127.0.0.1:${PORT}/v/${hs.worldCode}`, wd);
+    const list = [];
+    for (const name of names) {
+      const g = await (await post("/api/guest", { name: name + "さん" })).json();
+      const b = await openWs(`ws://127.0.0.1:${PORT}/api/web/socket?r=${rm.roomId}&g=${encodeURIComponent(g.token)}`);
+      b.ws.send(JSON.stringify({ t: "hello" }));
+      await waitFor(b, x => x.t === "welcome");
+      await waitFor(b, x => x.t === "players" && (x.list || []).includes(name), 12000);
+      b.ws.send(JSON.stringify({ t: "pick", name }));
+      await waitFor(b, x => x.t === "verified", 6000);
+      list.push(b);
+    }
+    return { wd, fm, socks: list };
+  }
+  // (1) まとめて送ると 2 つ目からのコマンドに返事をしないマイクラ → 1 つずつ送って読む
+  {
+    const r = await roomWith("throttle", ["Dan", "Eve"]);
+    const got = await waitFor(r.socks[0], x => x.t === "pos" && x.p.dan && x.p.eve && x.p.eve[0] === 10, 15000);
+    check(!!got, "まとめて送ると返事をしないマイクラでも、1 つずつ送って位置が読める");
+    check(r.fm.seen.some(l => l.startsWith("(drop) ")), "（ニセのマイクラが、まとめて送られたコマンドを捨てていた）");
+    r.socks.forEach(b => b.ws.close()); r.fm.ws.close();
+  }
+  // (2) querytarget @a・@a[name=…] がエラー、querytarget "名前" だけ通る・返事の形もちがう → 読み方を変えて読む
+  {
+    const r = await roomWith("changed", ["Fay", "Gus"]);
+    const got = await waitFor(r.socks[0], x => x.t === "pos" && x.p.fay && x.p.gus && x.p.gus[0] === 10, 30000);
+    check(!!got, "querytarget の書き方・返事の形が変わっても、読み方を変えて位置が読める");
+    check(r.fm.seen.some(l => l === 'querytarget "Gus"'), "（querytarget \"名前\" の書き方をためした）");
+    r.socks.forEach(b => b.ws.close()); r.fm.ws.close();
+  }
+  // (3) querytarget がまったく使えない → 20 秒ほどで「位置が読めません」（全員の声が聞こえる）→ 直ったら元にもどる
+  {
+    const r = await roomWith("broken", ["Hal", "Ivy"]);
+    const bad = await waitFor(r.socks[0], x => x.t === "pos" && x.broken, 32000);
+    check(!!bad && /Syntax error/.test(bad.broken), "位置がまったく読めない → 「位置が読めません」をブラウザに知らせる（" + (bad && bad.broken) + "）");
+    r.wd.mode = "normal";
+    const ok = await waitFor(r.socks[0], x => x.t === "pos" && !x.broken && x.p.hal && x.p.ivy, 30000);
+    check(!!ok, "マイクラが位置を返すようになったら、ふつうにもどる");
+    r.socks.forEach(b => b.ws.close()); r.fm.ws.close();
+  }
 } catch (e) {
   console.error(e);
   fail++;

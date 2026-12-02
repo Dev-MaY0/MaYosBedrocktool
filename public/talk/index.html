@@ -816,6 +816,7 @@ details.vmore summary small { display: block; color: var(--sub); font-size: 12.5
           <button class="tbtn off" id="stopBtn" type="button">🚪 VCを退出</button>
         </div>
         <p class="msg" id="talkMsg"></p>
+        <p class="notice" id="posNote" hidden></p>
         <div class="bgbox" id="bgBox" hidden>
           <div class="bghead"><b>📱 マイクラに切りかえても話せます</b><span class="chip" id="bgChip"></span></div>
           <p class="bglead" id="bgLead"></p>
@@ -1137,6 +1138,7 @@ const S = {
   muted: false, deaf: false, ptt: false, pttDown: false, vol: store.get("vc-vol", {}), retry: 0, kicked: false, leaving: false,
   micVol: store.get("vc-micvol", 100), spatial: store.get("vc-spatial", true),
   micSrc: null, elemOut: false, rawSend: false, reTimer: null, lastMsgAt: 0, gone: new Map(),
+  posBroken: "",   // マイクラから位置が読めないとき、その理由（読めているときは ""）
 };
 const H = { room: "", key: "", timer: null };   // ホスト（サイトで作った部屋）
 let GUEST = null;                                 // ゲスト（名前#1234）。partials/guest.js
@@ -1167,13 +1169,14 @@ function gainFor(me, o, radius) {
   return 0.5 * (1 + Math.cos(Math.PI * t));
 }
 const isGhost = p => !!(p.spec || p.dead);
-function gainRule(me, o, radius, rules, world) {
+function gainRule(me, o, radius, rules, world, posBroken) {
   if (!world) return 1;                                   // ワールドがつながっていない → ロビー
   const near = () => (me.pos && o.pos ? gainFor(me.pos, o.pos, radius) : 0);
   const mg = isGhost(me), og = isGhost(o);
   if (!mg && !og) {
     // どちらもゲームにいない → ロビー（ワールドにいる人は、位置が分からないあいだも聞こえないようにする）
-    if (!me.pos && !o.pos) return me.inGame || o.inGame ? 0 : 1;
+    // （マイクラから位置が読めなくなっているあいだ posBroken は、だれも聞こえなくならないように、ロビーにする）
+    if (!me.pos && !o.pos) return (me.inGame || o.inGame) && !posBroken ? 0 : 1;
     return near();
   }
   if (og) {                                               // 相手が観戦者（死んだ人・サイトの観戦者）
@@ -1353,9 +1356,9 @@ async function onMsg(m) {
     case "players": S.players = m.list || []; S.taken = m.taken || []; renderPick(); break;
     case "rules": S.rules = { ...DEFAULT_RULES, ...(m.rules || {}) }; S.codeAsked = false; showState(); updateAudio(); break;
     case "peers": onPeers(m.peers); break;
-    case "pos": S.pos = m.p || {}; S.inGame = new Set(m.inGame || []); S.dead = new Set(m.dead || []); updateAudio(); break;
+    case "pos": S.pos = m.p || {}; S.inGame = new Set(m.inGame || []); S.dead = new Set(m.dead || []); S.posBroken = m.broken ? String(m.broken) : ""; showPosNote(); updateAudio(); break;
     case "world":
-      S.world = !!m.connected; if (!S.world) { S.pos = {}; S.players = []; S.inGame = new Set(); S.dead = new Set(); }
+      S.world = !!m.connected; if (!S.world) { S.pos = {}; S.players = []; S.inGame = new Set(); S.dead = new Set(); S.posBroken = ""; showPosNote(); }
       setWorld(); updateAudio(); renderPick();
       if (!S.verified && S.world && $("verifyMsg").textContent) { $("verifyMsg").textContent = "Minecraft とつながりました。チャットで送ってください。"; $("verifyMsg").className = "msg ok"; }
       break;
@@ -1677,8 +1680,8 @@ function updateAudio() {
   const now = S.ctx ? S.ctx.currentTime : 0;
   for (const p of S.peers.values()) {
     const o = personOf(p.name, p.spec);
-    p.g = gainRule(me, o, S.radius, S.rules, S.world);        // 自分が相手の声を聞く大きさ
-    p.gOut = gainRule(o, me, S.radius, S.rules, S.world);     // 相手が自分の声を聞く大きさ
+    p.g = gainRule(me, o, S.radius, S.rules, S.world, !!S.posBroken);        // 自分が相手の声を聞く大きさ
+    p.gOut = gainRule(o, me, S.radius, S.rules, S.world, !!S.posBroken);     // 相手が自分の声を聞く大きさ
     const pan = panFor(me, o);
     const out = S.deaf ? 0 : p.g * (S.vol[p.name.toLowerCase()] ?? 1);
     if (p.gain && S.ctx) {
@@ -1705,6 +1708,7 @@ const rows = new Map();
 const showInfoOn = () => S.rules.showInfo === true;   // 部屋の設定: 距離・ディメンションを見せるか（ふだんは見せない）
 function stateText(p, me, o) {
   if (!S.world || (!me.pos && !o.pos && !me.spec && !o.spec && !me.inGame && !o.inGame && !me.dead && !o.dead)) return "ロビー（全員の声が聞こえる）";
+  if (S.posBroken && !me.pos && !o.pos && !isGhost(me) && !isGhost(o)) return "ゲーム中（全員の声が聞こえる）";
   if (o.spec) return "👻 観戦者";
   if (o.dead) return "💀 死亡中（観戦者）";
   if (!o.pos) return o.inGame ? "ゲーム中" : "ゲームにいない";
@@ -1714,6 +1718,13 @@ function stateText(p, me, o) {
   const dist = Math.hypot(me.pos.x - o.pos.x, me.pos.y - o.pos.y, me.pos.z - o.pos.z);
   return `${Math.round(dist)} ブロック`;
 }
+/** マイクラから位置が読めないとき: 「位置が読めません・いまは全員の声が聞こえます」 */
+function showPosNote() {
+  const el = $("posNote");
+  if (!el) return;
+  el.hidden = !(S.posBroken && S.world);
+  if (!el.hidden) el.textContent = "⚠ マイクラから位置が読めません（" + S.posBroken + "）。読めるようになるまで、距離に関係なく全員の声が聞こえます。ホストはマイクラのチャットで !vc debug を送ると、くわしい様子が出ます。";
+}
 function connText(p) {
   if (!S.started) return "";
   return { connected: "", connecting: "・つないでいます…", new: "・つないでいます…", disconnected: "・とぎれています", failed: "・つながりません", closed: "" }[p.state || "new"] || "";
@@ -1722,7 +1733,7 @@ function renderPlayers() {
   const ul = $("players");
   if (!S.verified) return;
   const me = personOf(S.name, S.spec);
-  const meText = !S.world ? "ロビー（ワールドがつながっていません）" : S.spec ? "👻 観戦者" : me.dead ? "💀 死亡中（観戦者）" : !me.pos ? (me.inGame ? "ゲーム中（位置を確認中）" : "ゲームにいない（ロビー）")
+  const meText = !S.world ? "ロビー（ワールドがつながっていません）" : S.spec ? "👻 観戦者" : me.dead ? "💀 死亡中（観戦者）" : !me.pos ? (me.inGame ? (S.posBroken ? "ゲーム中（位置が読めません）" : "ゲーム中（位置を確認中）") : "ゲームにいない（ロビー）")
     : showInfoOn() ? `${dimName(me.pos.d)}  ${Math.round(me.pos.x)}, ${Math.round(me.pos.y)}, ${Math.round(me.pos.z)}` : "ゲーム中";
   const want = [{ key: "me", name: (S.spec ? "👻 " : "") + S.name + "（あなた）", st: meText, me: true }];
   for (const p of S.peers.values()) {
