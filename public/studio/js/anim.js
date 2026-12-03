@@ -246,7 +246,7 @@ export function boneRoles(p) {
 
 // ---------------------------------------------------------------- プリセット
 export const PRESETS = [
-  { id: "idle", name: "待機（息をする）", icon: "😌", trigger: "still" }, { id: "walk", name: "歩く", icon: "🚶", trigger: "moving" },
+  { id: "idle", name: "待機", icon: "😌", trigger: "still" }, { id: "walk", name: "歩く", icon: "🚶", trigger: "moving" },
   { id: "run", name: "走る", icon: "🏃", trigger: "none" }, { id: "attack", name: "攻撃", icon: "⚔️", trigger: "target" },
   { id: "wave", name: "手をふる", icon: "👋", trigger: "none" }, { id: "jump", name: "ジャンプ", icon: "⤴️", trigger: "none" },
   { id: "hop", name: "ぴょんぴょん", icon: "🐰", trigger: "moving" }, { id: "spin", name: "くるくる回る", icon: "🌀", trigger: "none", root: true },

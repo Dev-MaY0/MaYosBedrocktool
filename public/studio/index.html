@@ -11,13 +11,13 @@
 <meta name="copyright" content="© 2026 MaYo (mayo01297) 二次配布禁止">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BE スタジオ | MaYoSaBa BE TOOL</title>
-<meta name="description" content="BE スタジオ … マイクラ統合版のスキン・3D モデル・テクスチャ・アニメを、インストールなしでかんたんに作れるツール。かんたんスキンメーカー・テクスチャ自動生成・ワンクリックアニメ・そのまま使えるアドオン（.mcaddon）書き出し。制作: MaYo (mayo01297)">
+<meta name="description" content="BE スタジオ … マイクラ統合版のスキン・3D モデル・テクスチャ・アニメを、インストールなしで作れるツール。そのままゲームに入れられるアドオン（.mcaddon）・スキンパックで書き出せます。制作: MaYo (mayo01297)">
 <link rel="canonical" href="https://tool.m-ayosaba.com/studio/">
-<meta name="theme-color" content="#07090c">
+<meta name="theme-color" content="#18181b">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MaYoSaBa BE TOOL">
 <meta property="og:title" content="BE スタジオ | MaYoSaBa BE TOOL">
-<meta property="og:description" content="マイクラ統合版のスキン・モブ・ブロック・アニメを、ブラウザだけでかんたんに。そのままゲームに入れられるアドオンで書き出せます。">
+<meta property="og:description" content="マイクラ統合版のスキン・モブ・ブロック・アニメを、ブラウザだけで。">
 <meta property="og:url" content="https://tool.m-ayosaba.com/studio/">
 <meta property="og:image" content="https://tool.m-ayosaba.com/img/mayosaba.png">
 <meta name="twitter:card" content="summary">
@@ -27,33 +27,23 @@
 <link rel="stylesheet" href="studio.css">
 </head>
 <body data-mode="paint">
-<header class="st-head">
-  <a class="brand" href="../"><img alt="" src="../img/mayosaba.png" width="28" height="28"><span>MaYoSaBa BE TOOL</span></a>
-  <nav class="st-nav" aria-label="サイトのメニュー">
-    <a href="../corpse/">死体スキン</a>
-    <a href="../vc/">近接VC</a>
-    <a href="../chat/">チャット</a>
-    <a href="../works/">作品</a>
-    <a href="./" aria-current="page">BE スタジオ</a>
-  </nav>
-  <button type="button" class="hbtn" id="btnHelp" data-hint="使い方・ショートカット・ゲームに入れる方法">？ 使い方</button>
-</header>
-
 <div class="st-top">
-  <button type="button" class="tb" id="btnProjects" data-hint="新しく作る・テンプレート・ファイルをひらく・最近の作品">📁 <span class="wideonly">プロジェクト</span></button>
-  <input type="text" class="pname" id="projName" aria-label="プロジェクトの名前" data-hint="作品の名前（書き出すときの名前にもなります）" maxlength="40">
+  <a class="logo" href="../" title="MaYoSaBa BE TOOL のホーム" aria-label="ホームへ"><img alt="" src="../img/mayosaba-64.png" width="22" height="22"></a>
+  <button type="button" class="ib" id="btnProjects" data-icon="folder" title="プロジェクト（新しく作る・ひらく）" aria-label="プロジェクト" data-hint="新しく作る・テンプレート・ファイルをひらく・最近の作品"></button>
+  <input type="text" class="pname" id="projName" aria-label="作品の名前" title="作品の名前" maxlength="40">
   <span class="kbadge" id="kindBadge"></span>
   <nav class="modes" id="modes" role="tablist" aria-label="モード">
-    <button type="button" role="tab" data-mode="model" data-hint="形を作る（立方体・ボーン・形のテンプレート）　1 キー">🧊<span>モデル</span></button>
-    <button type="button" role="tab" data-mode="paint" data-hint="色をぬる（3D に直接・2D でも）　2 キー">🎨<span>ペイント</span></button>
-    <button type="button" role="tab" data-mode="anim" data-hint="動きをつける（ワンクリックのプリセットあり）　3 キー">🎬<span>アニメ</span></button>
+    <button type="button" role="tab" data-mode="model" data-icon="cube" data-size="16" title="モデル（形を作る） 1" data-hint="形を作る　1"><span>モデル</span></button>
+    <button type="button" role="tab" data-mode="paint" data-icon="brush" data-size="16" title="ペイント（色をぬる） 2" data-hint="色をぬる　2"><span>ペイント</span></button>
+    <button type="button" role="tab" data-mode="anim" data-icon="film" data-size="16" title="アニメ（動きをつける） 3" data-hint="動きをつける　3"><span>アニメ</span></button>
   </nav>
   <div class="acts">
-    <button type="button" class="tb" id="btnUndo" data-hint="元に戻す（Ctrl+Z）" aria-label="元に戻す" disabled>↶</button>
-    <button type="button" class="tb" id="btnRedo" data-hint="やり直す（Ctrl+Y）" aria-label="やり直す" disabled>↷</button>
-    <span class="savest" id="saveState" data-hint="このブラウザに自動で保存しています">保存済み</span>
-    <button type="button" class="tb" id="btnCheck" data-hint="ゲームに入れる前に、よくある失敗を調べます">✅<span class="wideonly"> チェック</span></button>
-    <button type="button" class="tb primary" id="btnExport" data-hint="PNG・スキンパック・アドオン（.mcaddon）・geo.json・bbmodel・glTF・OBJ（Ctrl+E）">⬇ 書き出す</button>
+    <span class="savest" id="saveState" title="このブラウザに自動で保存しています">保存済み</span>
+    <button type="button" class="ib" id="btnUndo" data-icon="undo" title="元に戻す（Ctrl+Z）" aria-label="元に戻す" disabled></button>
+    <button type="button" class="ib" id="btnRedo" data-icon="redo" title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled></button>
+    <button type="button" class="ib" id="btnCheck" data-icon="checkCircle" title="チェック（ゲームに入れる前の確認）" aria-label="チェック"></button>
+    <button type="button" class="ib" id="btnHelp" data-icon="help" title="使い方・ショートカット" aria-label="使い方"></button>
+    <button type="button" class="tb primary" id="btnExport" data-icon="download" data-size="16" title="書き出す（Ctrl+E）"><span>書き出す</span></button>
   </div>
 </div>
 
@@ -64,19 +54,19 @@
     <div class="vlabels"><span id="lblFront" hidden>前</span></div>
     <div class="vtop" id="vtop"></div>
     <div class="vtools" id="vtools">
-      <button type="button" data-view="frame" data-hint="ぴったり表示（F）">⤢</button>
-      <button type="button" data-view="front" data-hint="前から">前</button>
-      <button type="button" data-view="right" data-hint="横から">横</button>
-      <button type="button" data-view="back" data-hint="後ろから">後</button>
-      <button type="button" data-view="top" data-hint="上から">上</button>
-      <button type="button" data-view="iso" data-hint="ななめから">斜</button>
+      <button type="button" data-view="frame" data-icon="frame" data-size="16" title="ぴったり表示（F）" aria-label="ぴったり表示"></button>
+      <button type="button" data-view="front" title="前から">前</button>
+      <button type="button" data-view="right" title="横から">横</button>
+      <button type="button" data-view="back" title="後ろから">後</button>
+      <button type="button" data-view="top" title="上から">上</button>
+      <button type="button" data-view="iso" data-icon="cube" data-size="15" title="ななめから" aria-label="ななめから"></button>
       <details class="vopt">
-        <summary data-hint="表示の設定">⚙</summary>
+        <summary data-icon="sliders" data-size="16" title="表示の設定" aria-label="表示の設定"></summary>
         <div class="vopt-in">
-          <label class="chk"><input type="checkbox" id="vGrid" checked><span>床のマス目（16 = 1 ブロック）</span></label>
-          <label class="chk"><input type="checkbox" id="vPlayer"><span>プレイヤーと大きさをくらべる</span></label>
-          <label class="chk"><input type="checkbox" id="vShade" checked><span>マイクラ風の陰（面の明るさ）</span></label>
-          <label class="chk"><input type="color" id="vBg" value="#11131a"><span>背景の色</span></label>
+          <label class="chk"><input type="checkbox" id="vGrid" checked><span>床のマス目</span></label>
+          <label class="chk"><input type="checkbox" id="vPlayer"><span>プレイヤーとくらべる</span></label>
+          <label class="chk"><input type="checkbox" id="vShade" checked><span>面の明るさ（マイクラ風）</span></label>
+          <label class="chk"><input type="color" id="vBg" value="#141416"><span>背景の色</span></label>
         </div>
       </details>
     </div>
@@ -84,13 +74,13 @@
   <aside class="st-right" id="right" aria-label="2D・設定"></aside>
 </div>
 <div class="st-timeline" id="timeline" hidden></div>
-<div class="st-hint" id="hint" data-def="">ボタンにマウスをのせると、ここに説明が出ます。</div>
+<div class="st-hint" id="hint"></div>
 <nav class="mtabs" id="mtabs" aria-label="パネルの切りかえ">
-  <button type="button" data-sheet="left" aria-pressed="true">🛠 ツール</button>
-  <button type="button" data-sheet="none" aria-pressed="false">👁 3D だけ</button>
-  <button type="button" data-sheet="right" aria-pressed="false">🖼 2D・設定</button>
+  <button type="button" data-sheet="left" data-icon="sliders" data-size="16" aria-pressed="true"><span>ツール</span></button>
+  <button type="button" data-sheet="none" data-icon="cube" data-size="16" aria-pressed="false"><span>3D</span></button>
+  <button type="button" data-sheet="right" data-icon="texture" data-size="16" aria-pressed="false"><span>2D・設定</span></button>
 </nav>
-<div class="dropzone" aria-hidden="true"><div>ここにファイルを落として読みこみ<br><small>.png / .geo.json / .bbmodel / .mcpack / .mcaddon / .animation.json</small></div></div>
+<div class="dropzone" aria-hidden="true"><div>ファイルをここに落として読みこみ</div></div>
 <input type="file" id="fileIn" hidden>
 <noscript><p style="padding:20px;color:#fff">BE スタジオを使うには JavaScript を有効にしてください。</p></noscript>
 <script type="module" src="js/app.js"></script>

@@ -35,7 +35,8 @@ export function zip(files) {
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cdSize, true); e.setUint32(16, off, true);
   return new Blob([...parts, ...central, e], { type: "application/zip" });
 }
-export async function unzip(buf) {
+// filter(name) … true のファイルだけ広げる（大きなパックで、いらないファイルをとばす）
+export async function unzip(buf, filter) {
   const dv = new DataView(buf), u8 = new Uint8Array(buf), out = new Map();
   let eo = -1;
   for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65600); i--) if (dv.getUint32(i, true) === 0x06054b50) { eo = i; break; }
@@ -46,7 +47,7 @@ export async function unzip(buf) {
     const method = dv.getUint16(off + 10, true), csize = dv.getUint32(off + 20, true), nl = dv.getUint16(off + 28, true), el = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true), lho = dv.getUint32(off + 42, true);
     const name = dec.decode(u8.subarray(off + 46, off + 46 + nl));
     off += 46 + nl + el + cl;
-    if (name.endsWith("/")) continue;
+    if (name.endsWith("/") || (filter && !filter(name))) continue;
     const start = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true), data = u8.subarray(start, start + csize);
     try {
       if (method === 0) out.set(name, data.slice());
@@ -55,7 +56,7 @@ export async function unzip(buf) {
   }
   // 中にさらに mcpack / zip があれば広げる（mcaddon）
   for (const [name, data] of [...out]) {
-    if (/\.(mcpack|zip)$/i.test(name)) { try { const inner = await unzip(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)); for (const [k, v] of inner) out.set(name.replace(/\.(mcpack|zip)$/i, "") + "/" + k, v); } catch (e) { /* とばす */ } }
+    if (/\.(mcpack|zip)$/i.test(name)) { try { const inner = await unzip(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), filter); for (const [k, v] of inner) out.set(name.replace(/\.(mcpack|zip)$/i, "") + "/" + k, v); } catch (e) { /* とばす */ } }
   }
   return out;
 }

@@ -3,6 +3,7 @@
 //  制作: MaYo (mayo01297)  二次配布禁止
 // =====================================================================
 import { h, clamp, rgbToHex, hexToRgb } from "./util.js";
+import { icon } from "./icons.js";
 
 export function toast(msg, kind = "info", ms = 2600) {
   let box = document.getElementById("toasts");
@@ -17,7 +18,7 @@ export function toast(msg, kind = "info", ms = 2600) {
 export function modal({ title, body, buttons = [{ label: "閉じる" }], wide = false, cls = "", onClose } = {}) {
   const dlg = h("dialog", { class: "st-dlg " + (wide ? "wide " : "") + cls });
   const close = (v) => { if (!dlg.open) return; dlg.close(); dlg.remove(); onClose && onClose(v); };
-  const head = h("div", { class: "dlg-head" }, h("h2", null, title || ""), h("button", { class: "x", type: "button", "aria-label": "閉じる", onclick: () => close(null) }, "×"));
+  const head = h("div", { class: "dlg-head" }, h("h2", null, title || ""), h("button", { class: "x", type: "button", "aria-label": "閉じる", title: "閉じる", onclick: () => close(null) }, icon("x", 16)));
   const foot = buttons.length ? h("div", { class: "dlg-foot" }, buttons.map((b) => h("button", { type: "button", class: b.primary ? "primary" : b.danger ? "danger" : "", onclick: async () => { const r = b.onClick ? await b.onClick(close) : undefined; if (r !== false) close(b.value ?? b.label); } }, b.label))) : null;
   dlg.append(head, h("div", { class: "dlg-body" }, body), foot || "");
   dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(null); });
@@ -40,12 +41,16 @@ export function promptBox(title, value = "", hint = "") {
 
 // ---- 部品 ----
 export function section(title, kids, opts = {}) {
-  const d = h("details", { class: "sec", open: opts.closed ? null : true }, h("summary", null, title, opts.badge ? h("span", { class: "badge" }, opts.badge) : null), h("div", { class: "sec-in" }, kids));
+  const d = h("details", { class: "sec", open: opts.closed ? null : true }, h("summary", null, h("span", { class: "st" }, title), opts.badge ? h("span", { class: "badge" }, opts.badge) : null, opts.tools ? h("span", { class: "stools", onclick: (e) => e.preventDefault() }, opts.tools) : null, icon("chevronDown", 14)), h("div", { class: "sec-in" }, kids));
   if (opts.id) d.id = opts.id;
   return d;
 }
 export function btn(label, onClick, o = {}) {
-  return h("button", { type: "button", class: "b " + (o.cls || ""), "data-hint": o.hint || null, title: o.title || null, disabled: o.disabled || null, onclick: onClick }, label);
+  return h("button", { type: "button", class: "b " + (o.cls || "") + (label ? "" : " only"), "data-hint": o.hint || null, title: o.title || o.hint || null, "aria-label": label ? null : o.hint || o.title || null, disabled: o.disabled || null, onclick: onClick }, o.icon ? icon(o.icon, o.size || 16) : null, label ? h("span", null, label) : null);
+}
+// アイコンだけのボタン（説明はマウスをのせると出る）
+export function ibtn(name, hint, onClick, cls = "") {
+  return h("button", { type: "button", class: "ib " + cls, title: hint, "aria-label": hint, "data-hint": hint, onclick: onClick }, icon(name, 17));
 }
 export const row = (...k) => h("div", { class: "row" }, ...k);
 export const grid = (...k) => h("div", { class: "grid2" }, ...k);

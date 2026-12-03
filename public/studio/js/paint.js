@@ -6,17 +6,18 @@ import { FACES, FACE_JP, faceRegions, regionRect, getPx, setPx, inRect, allCubes
 import { shade, mixRgb, clamp } from "./util.js";
 
 export const TOOLS = [
-  { id: "select", name: "えらぶ", icon: "👆", key: "v", hint: "パーツをクリックしてえらぶ（テクスチャ生成・顔をかく などに使います）" },
-  { id: "pen", name: "ペン", icon: "✏️", key: "b", hint: "クリック・ドラッグでぬる" },
-  { id: "eraser", name: "消しゴム", icon: "🧽", key: "e", hint: "透明にする（スキンの外側レイヤーなどに）" },
-  { id: "fill", name: "バケツ", icon: "🪣", key: "g", hint: "つながった同じ色を、まとめてぬる" },
-  { id: "picker", name: "スポイト", icon: "💧", key: "i", hint: "クリックした色をひろう（Alt を押しながらでも OK）" },
-  { id: "noise", name: "ノイズペン", icon: "✨", key: "n", hint: "少しずつちがう色でぬる。マイクラっぽいザラザラに" },
-  { id: "lighten", name: "明るく", icon: "☀️", key: "l", hint: "なぞったところを少し明るく（光が当たるところに）" },
-  { id: "darken", name: "暗く", icon: "🌙", key: "d", hint: "なぞったところを少し暗く（かげ・すきまに）" },
-  { id: "gradient", name: "グラデ", icon: "🌈", key: "r", hint: "面をクリック → 上の色から下の色へ、だんだん変わる" },
-  { id: "line", name: "直線", icon: "📏", key: "u", only2d: true, hint: "2D の画面で、ドラッグしてまっすぐな線" },
-  { id: "rect", name: "四角", icon: "⬛", key: "m", only2d: true, hint: "2D の画面で、ドラッグして四角をぬる" },
+  { id: "select", name: "えらぶ", icon: "pointer", key: "v", hint: "パーツをえらぶ" },
+  { id: "pen", name: "ペン", icon: "pen", key: "b", hint: "ぬる" },
+  { id: "eraser", name: "消しゴム", icon: "eraser", key: "e", hint: "透明にする" },
+  { id: "fill", name: "バケツ", icon: "bucket", key: "g", hint: "同じ色をまとめてぬる" },
+  { id: "picker", name: "スポイト", icon: "picker", key: "i", hint: "色をひろう（Alt + クリックでも）" },
+  { id: "noise", name: "ノイズ", icon: "sparkle", key: "n", hint: "少しずつちがう色でぬる" },
+  { id: "lighten", name: "明るく", icon: "sun", key: "l", hint: "なぞったところを明るく" },
+  { id: "darken", name: "暗く", icon: "moon", key: "d", hint: "なぞったところを暗く" },
+  { id: "gradient", name: "グラデ", icon: "gradient", key: "r", hint: "面を 2 つの色のグラデにする" },
+  { id: "stamp", name: "スタンプ", icon: "stamp", key: "t", hint: "面をクリックしてテクスチャをはる" },
+  { id: "line", name: "直線", icon: "line", key: "u", only2d: true, hint: "直線（2D）" },
+  { id: "rect", name: "四角", icon: "square", key: "m", only2d: true, hint: "四角（2D）" },
 ];
 
 export class Painter {

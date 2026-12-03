@@ -17,8 +17,10 @@ import { evalAnim, animTime, makePreset } from "./anim.js";
 import { buildPanels, refreshInspector } from "./panels.js";
 import { buildTimeline, tickTimeline } from "./timeline.js";
 import * as D from "./dialogs.js";
-import { toast, setupHints } from "./ui.js";
-import { $, $$, h, debounce, hexToRgb, rgbToHex, sanitizeId } from "./util.js";
+import { toast, setupHints, ibtn, modal } from "./ui.js";
+import { $, $$, h, debounce, hexToRgb, rgbToHex, sanitizeId, download, canvasToBytes } from "./util.js";
+import * as V from "./vanilla.js";
+import { icon, fillIcons } from "./icons.js";
 
 // ---------------------------------------------------------------- 画面の部品
 const view = $("#view"), main = $("#main");
@@ -29,14 +31,18 @@ catch (e) {
   $("#viewWrap").appendChild(h("div", { class: "nogl-msg" }, "このブラウザでは 3D（WebGL）が使えません。Chrome・Edge・Safari の新しい版でひらいてください。"));
 }
 A.R = R;
+const toggle = (name, hint, on, fn) => { const b = ibtn(name, hint, () => { const v = !b.classList.contains("on"); b.classList.toggle("on", v); fn(v); }); b.classList.toggle("on", on); return b; };
 const texBox = h("div", { class: "texbox", id: "texBox" },
   h("div", { class: "texbar" },
-    h("button", { type: "button", class: "tb sm", "data-hint": "ぴったり表示", onclick: () => TV.fit() }, "⤢"),
-    h("button", { type: "button", class: "tb sm", "data-hint": "拡大", onclick: () => TV.zoomAt(TV.cv.clientWidth / 2, TV.cv.clientHeight / 2, 1.25) }, "＋"),
-    h("button", { type: "button", class: "tb sm", "data-hint": "縮小", onclick: () => TV.zoomAt(TV.cv.clientWidth / 2, TV.cv.clientHeight / 2, 0.8) }, "－"),
-    h("label", { class: "chk sm", "data-hint": "どこが、どのパーツのどの面かを線で表示" }, h("input", { type: "checkbox", checked: true, onchange: (e) => { TV.showUV = e.target.checked; TV.draw(); } }), "UV"),
-    h("label", { class: "chk sm", "data-hint": "1 ドットごとの線" }, h("input", { type: "checkbox", checked: true, onchange: (e) => { TV.showGrid = e.target.checked; TV.draw(); } }), "マス目"),
-    h("span", { class: "texinfo", id: "texInfo" })),
+    ibtn("frame", "ぴったり表示", () => TV.fit()),
+    ibtn("zoomIn", "拡大", () => TV.zoomAt(TV.cv.clientWidth / 2, TV.cv.clientHeight / 2, 1.25)),
+    ibtn("zoomOut", "縮小", () => TV.zoomAt(TV.cv.clientWidth / 2, TV.cv.clientHeight / 2, 0.8)),
+    h("span", { class: "sep" }),
+    toggle("layers", "UV の線（どの面か）", true, (v) => { TV.showUV = v; TV.draw(); }),
+    toggle("grid", "マス目", true, (v) => { TV.showGrid = v; TV.draw(); }),
+    h("span", { class: "texinfo", id: "texInfo" }),
+    ibtn("upload", "テクスチャを差し替え（PNG）", () => A.pickTexture()),
+    ibtn("download", "テクスチャを PNG で保存", () => A.saveTexturePNG())),
   h("canvas", { id: "tex2d", class: "tex2d" }));
 A.texBox = texBox;
 const TV = new TextureView(texBox.querySelector("canvas"), {
@@ -119,7 +125,9 @@ A.createProject = (kind, tplId, o = {}) => {
   const p = newProject(kind, o.name || (kind === "skin" ? "マイスキン" : kind === "block" ? "マイブロック" : "マイモブ"));
   if (kind === "skin") {
     p.slim = !!o.slim; p.bones = makeSkinBones(p.slim); p.geomW = p.geomH = 64; p.autoUV = false;
-    if (o.image) { p.tex = texFromSource(o.image, o.image.width >= 128 ? 128 : 64, o.image.width >= 128 ? 128 : 64); if (o.image.height === o.image.width / 2) p.tex = legacySkin(o.image); }
+    // 公式パックを読みこんでいれば、本物のスティーブ・アレックス（使う人のブラウザにあるもの）から始める
+    const img = o.image || (!o.skinOpts && V.imgSync(p.slim ? "skin:alex" : "skin:steve"));
+    if (img) { const s = img.width >= 128 ? 128 : 64; p.tex = img.height === img.width / 2 ? legacySkin(img) : texFromSource(img, s, s); }
     else p.tex = generateSkin(o.skinOpts || { ...defaultSkinOpts(), slim: p.slim });
     return p;
   }
@@ -129,7 +137,11 @@ A.createProject = (kind, tplId, o = {}) => {
   if (T.tex) { p.geomW = T.tex[0]; p.geomH = T.tex[1]; p.tex = makeTexture(p.geomW, p.geomH); }
   else { p.tex = makeTexture(16, 16); p.geomW = p.geomH = 16; relayout(p, new Map(), null); }
   if (o.image && tplId === "humanoid") { p.tex = texFromSource(o.image, 64, 64); }
-  else templateTexture(p, { mat: T.mat, color: o.color || T.color, seed: Math.floor(Math.random() * 1000) });
+  else {
+    templateTexture(p, { mat: T.mat, color: o.color || T.color, seed: Math.floor(Math.random() * 1000) });
+    if (kind === "block" && V.has()) applyVanilla(p, VAN[tplId]);
+    if (tplId === "humanoid" && V.imgSync("skin:steve")) p.tex = texFromSource(V.imgSync("skin:steve"), 64, 64);
+  }
   if (T.keepUV && tplId === "humanoid") p.autoUV = true;
   if (T.light) p.settings.light = T.light;
   if (kind === "block") p.settings.sound = { block_table: "wood", block_stairs: "wood", block_box: "wood", block_cross: "grass", block_lamp: "lantern" }[tplId] || "stone";
@@ -138,6 +150,52 @@ A.createProject = (kind, tplId, o = {}) => {
   if (tplId === "ghost" || tplId === "bird") p.settings.behavior = tplId === "bird" ? "fly" : "fly";
   return p;
 };
+// ブロックのテンプレートに、公式のテクスチャをはる（パーツの名前 → ブロック。配列は「あるものを先に」）
+const VAN = {
+  block_full: "stone",
+  block_box: { north: "crafting_table_front", south: "crafting_table_side", east: "crafting_table_side", west: "crafting_table_side", up: "crafting_table_top", down: "planks_oak" },
+  block_slab: { up: "stone_slab_top", down: "stone_slab_top", "*": ["stone_slab_side", "stone_slab_top"] },
+  block_stairs: "planks_oak", block_table: { top: "planks_oak", leg: "log_oak" },
+  block_lamp: { base: "iron_block", top: "iron_block", glass: ["redstone_lamp_on", "glowstone"] },
+  block_cross: "flower_rose", block_blank: "stone",
+};
+function pickId(v) { if (Array.isArray(v)) return v.find((x) => V.imgSync(x)) || null; return v; }
+function applyVanilla(p, spec) {
+  if (!spec) return;
+  for (const b of p.bones) for (const c of b.cubes) {
+    let s = typeof spec === "string" ? spec : spec[c.name] !== undefined ? spec[c.name] : spec.north || spec.up || spec["*"] ? spec : null;
+    if (!s) continue;
+    if (typeof s === "object" && !Array.isArray(s)) { const o = {}; for (const f in s) o[f] = pickId(s[f]); s = o; } else s = pickId(s);
+    if (s) V.paintCube(p, c, s);
+  }
+  texSync(p.tex);
+}
+A.applyVanilla = applyVanilla;
+
+// ---------------------------------------------------------------- テクスチャの差し替え・保存
+A.pickTexture = () => {
+  const fi = h("input", { type: "file", accept: "image/png,image/*" });
+  fi.addEventListener("change", async () => { const f = fi.files && fi.files[0]; if (!f) return; const url = URL.createObjectURL(f); const im = new Image(); im.onload = () => { A.replaceTexture(im, f.name); URL.revokeObjectURL(url); }; im.onerror = () => toast("画像を読みこめませんでした", "warn"); im.src = url; });
+  fi.click();
+};
+A.replaceTexture = (img, name = "") => {
+  const p = S.p; if (!p) return;
+  const w = img.width, hh = img.height, ratio = w / hh, geo = p.geomW / p.geomH;
+  const put = (t) => { pushUndo(); p.tex = t; texSync(p.tex); if (R) R.texRef = null; TV.fitted = false; changed("texture"); toast(`テクスチャを差し替えました（${w}×${hh}）`, "ok"); };
+  if (p.kind === "skin" && w === hh * 2) return put(legacySkin(img));
+  if (Math.abs(ratio - geo) < 0.01) return put(texFromSource(img, w, hh));   // 形が同じ → そのままの細かさで（2 倍なら HD）
+  modal({
+    title: "テクスチャを差し替え",
+    body: h("div", { class: "imgprev" }, h("img", { src: img.src, alt: "", class: "pixel" }), h("p", { class: "sub" }, `画像 ${w}×${hh} ／ いまの UV ${p.geomW}×${p.geomH}`)),
+    buttons: [
+      { label: "やめる" },
+      { label: "左上に合わせる", onClick: () => { const t = makeTexture(p.tex.w, p.tex.h); t.ctx.imageSmoothingEnabled = false; t.ctx.drawImage(img, 0, 0); t.img = t.ctx.getImageData(0, 0, t.w, t.h); put(t); } },
+      { label: "引きのばす", primary: true, onClick: () => { const k = Math.max(1, Math.round(w / p.geomW)); put(texFromSource(img, p.geomW * k, p.geomH * k)); } },
+    ],
+  });
+};
+A.saveTexturePNG = async () => { if (!S.p) return; download(new Blob([await canvasToBytes(S.p.tex.canvas)], { type: "image/png" }), `${S.p.ident}.png`); };
+
 // 64×32 の古いスキン → 64×64（左うで・左あしは右をコピー）
 function legacySkin(img) {
   const t = makeTexture(64, 64), c = t.ctx; c.imageSmoothingEnabled = false; c.drawImage(img, 0, 0);
@@ -330,6 +388,7 @@ view.addEventListener("pointerdown", (e) => {
   const hit = pick(p[0], p[1], true);
   if (!hit || tool === "line" || tool === "rect") { act = { type: "click", start: p, last: p, hit: null, orbitOnly: true }; if (hit && (tool === "line" || tool === "rect")) toast("直線・四角は 2D の画面で使えます"); return; }
   if (tool === "picker") { pickColor(hit.px, hit.py); act = null; return; }
+  if (tool === "stamp" && !S.stamp) { act = null; D.texgenDialog({ stamp: true }); return; }
   pushUndo(); P.begin(); act = { type: "paint", last: {} };
   paintHit(hit, true);
 });
@@ -408,7 +467,8 @@ function paintHit(hit, first) {
   if (P.mirror) { const m = R.mirrorHit(hit); if (m && !(m.cube === hit.cube && m.face === hit.face && m.px === hit.px && m.py === hit.py)) targets.push(m); }
   targets.forEach((h0, i) => {
     const clip = P.faceOnly ? regionRect(h0.region, k) : null;
-    if (P.tool === "fill") {
+    if (P.tool === "stamp") { if (first && S.stamp) V.paintFace(S.p, h0.region, S.stamp.img, h0.face, S.stamp.tint); }
+    else if (P.tool === "fill") {
       if (!first) return;
       if (P.fillMode === "face") P.solid(t, regionRect(h0.region, k));
       else if (P.fillMode === "cube") { const Rg = faceRegions(h0.cube); for (const f of FACES) if (Rg[f]) P.solid(t, regionRect(Rg[f], k)); }
@@ -453,11 +513,13 @@ function paint2D(phase, x, y, e, cancel) {
     if (tool === "picker") { pickColor(x, y); s2 = null; return; }
     if (tool === "select") { const o = owner(x, y); if (o) select(o.bone, o.cube); else select(null, null); s2 = null; return; }
     if (x < 0 || y < 0 || x >= t.w || y >= t.h) { s2 = null; return; }
+    if (tool === "stamp" && !S.stamp) { s2 = null; D.texgenDialog({ stamp: true }); return; }
     pushUndo(); P.begin();
     const o = owner(x, y), clip = P.faceOnly && o ? regionRect(o.region, k) : null;
     s2 = { x0: x, y0: y, last: [x, y], clip, mlast: null };
     if (tool === "line" || tool === "rect") { TV.preview = [[x, y]]; TV.draw(); return; }
-    if (tool === "fill") {
+    if (tool === "stamp") { if (o) V.paintFace(S.p, o.region, S.stamp.img, o.face, S.stamp.tint); }
+    else if (tool === "fill") {
       if (P.fillMode === "face" && o) P.solid(t, regionRect(o.region, k));
       else if (P.fillMode === "cube" && o) { const Rg = faceRegions(o.cube); for (const f of FACES) if (Rg[f]) P.solid(t, regionRect(Rg[f], k)); }
       else P.fill(t, x, y, clip);
@@ -559,19 +621,17 @@ window.addEventListener("keydown", (e) => {
 
 // ---------------------------------------------------------------- 保存
 let saveTimer = null, thumbAt = 0;
-A.snapshot = (size = 256, bg = true) => {
-  if (!S.p) return null;
+// 3D の写真（パックのアイコン・作品の一覧・テンプレートの見本）
+A.snapshot = (size = 256, bg = true, proj = S.p) => {
+  if (!proj) return null;
   if (!A._iconR) { const c = document.createElement("canvas"); try { A._iconR = new Renderer(c, { transparent: true, preserve: true, fixed: true }); } catch (e) { return null; } }
   const r = A._iconR; r.cv.width = r.cv.height = size;
-  r.setProject(S.p); r.visible = visibleFn; r.opt.grid = false; r.opt.block = false; r.pose = null;
-  r.cam.yaw = Math.PI - 0.6; r.cam.pitch = 0.35; r.cam.fov = (30 * Math.PI) / 180; r.frame(); r.cam.dist *= 0.95;
+  r.setProject(proj); r.visible = proj === S.p ? visibleFn : () => true; r.opt.grid = false; r.opt.block = false; r.pose = null;
+  r.cam.yaw = Math.PI - 0.6; r.cam.pitch = 0.35; r.cam.fov = (30 * Math.PI) / 180; r.frame(); r.cam.dist *= 0.86;
   r.draw();
   const out = document.createElement("canvas"); out.width = out.height = size;
   const x = out.getContext("2d");
-  if (bg) {
-    const g = x.createLinearGradient(0, 0, 0, size); g.addColorStop(0, "#3a2414"); g.addColorStop(1, "#0d0f13"); x.fillStyle = g; x.fillRect(0, 0, size, size);
-    const rg = x.createRadialGradient(size / 2, size * 0.45, 0, size / 2, size * 0.45, size * 0.55); rg.addColorStop(0, "rgba(255,122,24,.35)"); rg.addColorStop(1, "rgba(255,122,24,0)"); x.fillStyle = rg; x.fillRect(0, 0, size, size);
-  }
+  if (bg) { x.fillStyle = "#26262b"; x.fillRect(0, 0, size, size); }
   x.drawImage(r.cv, 0, 0);
   return out;
 };
@@ -596,7 +656,9 @@ document.addEventListener("drop", (e) => { if (!e.dataTransfer || !e.dataTransfe
 
 // ---------------------------------------------------------------- はじめる
 setupHints($("#hint"));
+fillIcons(document);
 (async () => {
+  await V.init();   // このブラウザに、公式パックが読みこまれていれば使えるようにする
   const last = lastProjectId();
   const p = last ? await loadProject(last) : null;
   if (p) A.setProject(p, { noSave: true });

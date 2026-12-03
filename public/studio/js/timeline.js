@@ -6,7 +6,9 @@ import { S, A, on, emit, pushUndo, select, curAnim } from "./state.js";
 import { h, $, r4 } from "./util.js";
 import { orderedBones } from "./model.js";
 import { CH, animTime, evalAnim, setKey, trackOf } from "./anim.js";
-import { toast } from "./ui.js";
+import { toast, ibtn } from "./ui.js";
+import { icon } from "./icons.js";
+const setPlay = () => { if (playBtn) playBtn.replaceChildren(icon(S.anim.playing ? "pause" : "play", 17)); };
 
 const COL = { rot: "#ff9f43", pos: "#48a7ff", scl: "#5fd38d" };
 let el, track, head, timeLbl, playBtn, rowsBox;
@@ -14,17 +16,17 @@ let el, track, head, timeLbl, playBtn, rowsBox;
 export function buildTimeline() {
   el = $("#timeline"); el.innerHTML = "";
   const a = curAnim();
-  playBtn = h("button", { type: "button", class: "tb play", "data-hint": "再生・一時停止（スペース）", onclick: () => A.togglePlay() }, S.anim.playing ? "⏸" : "▶");
+  playBtn = ibtn(S.anim.playing ? "pause" : "play", "再生・一時停止（スペース）", () => A.togglePlay(), "play");
   timeLbl = h("span", { class: "tlt" }, "");
   el.append(h("div", { class: "tl-bar" },
     playBtn,
-    h("button", { type: "button", class: "tb", "data-hint": "最初にもどる", onclick: () => { S.anim.time = 0; tickTimeline(); emit("animtime"); } }, "⏮"),
+    ibtn("rewind", "最初へ", () => { S.anim.time = 0; tickTimeline(); emit("animtime"); }),
     timeLbl,
-    h("label", { class: "selw sm" }, h("span", null, "速さ"), h("select", { onchange: (e) => { S.anim.speed = +e.target.value; } }, [0.25, 0.5, 1, 2].map((v) => h("option", { value: v, selected: v === S.anim.speed || null }, "×" + v)))),
-    h("button", { type: "button", class: "tb", "data-hint": "えらんでいるボーンの、いまのポーズをキーにする", onclick: keyNow }, "◆ キーを打つ"),
+    h("select", { title: "再生の速さ", onchange: (e) => { S.anim.speed = +e.target.value; } }, [0.25, 0.5, 1, 2].map((v) => h("option", { value: v, selected: v === S.anim.speed || null }, "×" + v))),
+    ibtn("diamond", "いまのポーズをキーにする", keyNow),
     h("span", { class: "tl-legend" }, h("i", { style: { background: COL.rot } }), "回転", h("i", { style: { background: COL.pos } }), "位置", h("i", { style: { background: COL.scl } }), "大きさ"),
   ));
-  if (!a) { el.append(h("div", { class: "tl-empty" }, "左の「ワンクリックで作る」か「＋ 新しく」でアニメを作りましょう。")); return; }
+  if (!a) { el.append(h("div", { class: "tl-empty" }, "左のプリセットからアニメを作れます")); return; }
   rowsBox = h("div", { class: "tl-rows" });
   track = h("div", { class: "tl-track" });
   head = h("div", { class: "tl-head" });
@@ -40,7 +42,7 @@ export function buildTimeline() {
   ruler.addEventListener("pointerdown", (e) => { ruler.setPointerCapture(e.pointerId); scrub(toT(e)); const mv = (ev) => scrub(toT(ev)); ruler.addEventListener("pointermove", mv); ruler.addEventListener("pointerup", () => ruler.removeEventListener("pointermove", mv), { once: true }); });
   tickTimeline();
 }
-function scrub(t) { S.anim.playing = false; S.anim.time = Math.round(t * 20) / 20; playBtn && (playBtn.textContent = "▶"); tickTimeline(); emit("animtime"); A.redraw(); }
+function scrub(t) { S.anim.playing = false; S.anim.time = Math.round(t * 20) / 20; setPlay(); tickTimeline(); emit("animtime"); A.redraw(); }
 function drawRows() {
   const a = curAnim(); if (!a || !rowsBox) return;
   rowsBox.innerHTML = "";
@@ -111,11 +113,11 @@ A.togglePlay = () => {
   const a = curAnim(); if (!a) return;
   if (!S.anim.playing && a.loop !== "loop" && S.anim.time >= a.length - 1e-3) S.anim.time = 0;
   S.anim.playing = !S.anim.playing;
-  if (playBtn) playBtn.textContent = S.anim.playing ? "⏸" : "▶";
+  setPlay();
   A.redraw();
 };
 on("anim", () => { if (S.mode === "anim") buildTimeline(); });
 on("select", () => { if (S.mode === "anim") drawRows(); });
 on("keysel", () => drawRows());
-on("playstate", () => { if (playBtn) playBtn.textContent = S.anim.playing ? "⏸" : "▶"; });
+on("playstate", setPlay);
 new ResizeObserver(() => tickTimeline()).observe(document.getElementById("timeline"));
