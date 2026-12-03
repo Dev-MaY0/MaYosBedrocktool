@@ -1,0 +1,98 @@
+<!doctype html>
+<!--
+  BE スタジオ（MaYoSaBa BE TOOL）… マイクラ統合版の スキン・3D モデル・テクスチャ・アニメ を作るツール
+  制作: MaYo (mayo01297)  https://github.com/Dev-MaY0
+  このサイトの二次配布（再アップロード・改変しての配布・自作発言）は禁止です。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="author" content="MaYo (mayo01297)">
+<meta name="copyright" content="© 2026 MaYo (mayo01297) 二次配布禁止">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BE スタジオ | MaYoSaBa BE TOOL</title>
+<meta name="description" content="BE スタジオ … マイクラ統合版のスキン・3D モデル・テクスチャ・アニメを、インストールなしでかんたんに作れるツール。かんたんスキンメーカー・テクスチャ自動生成・ワンクリックアニメ・そのまま使えるアドオン（.mcaddon）書き出し。制作: MaYo (mayo01297)">
+<link rel="canonical" href="https://tool.m-ayosaba.com/studio/">
+<meta name="theme-color" content="#07090c">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MaYoSaBa BE TOOL">
+<meta property="og:title" content="BE スタジオ | MaYoSaBa BE TOOL">
+<meta property="og:description" content="マイクラ統合版のスキン・モブ・ブロック・アニメを、ブラウザだけでかんたんに。そのままゲームに入れられるアドオンで書き出せます。">
+<meta property="og:url" content="https://tool.m-ayosaba.com/studio/">
+<meta property="og:image" content="https://tool.m-ayosaba.com/img/mayosaba.png">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/png" href="../img/mayosaba-64.png">
+<link rel="apple-touch-icon" href="../img/mayosaba.png">
+<script src="../config.js"></script>
+<link rel="stylesheet" href="studio.css">
+</head>
+<body data-mode="paint">
+<header class="st-head">
+  <a class="brand" href="../"><img alt="" src="../img/mayosaba.png" width="28" height="28"><span>MaYoSaBa BE TOOL</span></a>
+  <nav class="st-nav" aria-label="サイトのメニュー">
+    <a href="../corpse/">死体スキン</a>
+    <a href="../vc/">近接VC</a>
+    <a href="../chat/">チャット</a>
+    <a href="../works/">作品</a>
+    <a href="./" aria-current="page">BE スタジオ</a>
+  </nav>
+  <button type="button" class="hbtn" id="btnHelp" data-hint="使い方・ショートカット・ゲームに入れる方法">？ 使い方</button>
+</header>
+
+<div class="st-top">
+  <button type="button" class="tb" id="btnProjects" data-hint="新しく作る・テンプレート・ファイルをひらく・最近の作品">📁 <span class="wide">プロジェクト</span></button>
+  <input type="text" class="pname" id="projName" aria-label="プロジェクトの名前" data-hint="作品の名前（書き出すときの名前にもなります）" maxlength="40">
+  <span class="kbadge" id="kindBadge"></span>
+  <nav class="modes" id="modes" role="tablist" aria-label="モード">
+    <button type="button" role="tab" data-mode="model" data-hint="形を作る（立方体・ボーン・形のテンプレート）　1 キー">🧊<span>モデル</span></button>
+    <button type="button" role="tab" data-mode="paint" data-hint="色をぬる（3D に直接・2D でも）　2 キー">🎨<span>ペイント</span></button>
+    <button type="button" role="tab" data-mode="anim" data-hint="動きをつける（ワンクリックのプリセットあり）　3 キー">🎬<span>アニメ</span></button>
+  </nav>
+  <div class="acts">
+    <button type="button" class="tb" id="btnUndo" data-hint="元に戻す（Ctrl+Z）" aria-label="元に戻す" disabled>↶</button>
+    <button type="button" class="tb" id="btnRedo" data-hint="やり直す（Ctrl+Y）" aria-label="やり直す" disabled>↷</button>
+    <span class="savest" id="saveState" data-hint="このブラウザに自動で保存しています">保存済み</span>
+    <button type="button" class="tb" id="btnCheck" data-hint="ゲームに入れる前に、よくある失敗を調べます">✅<span class="wide"> チェック</span></button>
+    <button type="button" class="tb primary" id="btnExport" data-hint="PNG・スキンパック・アドオン（.mcaddon）・geo.json・bbmodel・glTF・OBJ（Ctrl+E）">⬇ 書き出す</button>
+  </div>
+</div>
+
+<div class="st-main" id="main">
+  <aside class="st-left" id="left" aria-label="ツール"></aside>
+  <section class="st-view" id="viewWrap" aria-label="3D の画面">
+    <canvas id="view"></canvas>
+    <div class="vlabels"><span id="lblFront" hidden>前</span></div>
+    <div class="vtop" id="vtop"></div>
+    <div class="vtools" id="vtools">
+      <button type="button" data-view="frame" data-hint="ぴったり表示（F）">⤢</button>
+      <button type="button" data-view="front" data-hint="前から">前</button>
+      <button type="button" data-view="right" data-hint="横から">横</button>
+      <button type="button" data-view="back" data-hint="後ろから">後</button>
+      <button type="button" data-view="top" data-hint="上から">上</button>
+      <button type="button" data-view="iso" data-hint="ななめから">斜</button>
+      <details class="vopt">
+        <summary data-hint="表示の設定">⚙</summary>
+        <div class="vopt-in">
+          <label class="chk"><input type="checkbox" id="vGrid" checked><span>床のマス目（16 = 1 ブロック）</span></label>
+          <label class="chk"><input type="checkbox" id="vPlayer"><span>プレイヤーと大きさをくらべる</span></label>
+          <label class="chk"><input type="checkbox" id="vShade" checked><span>マイクラ風の陰（面の明るさ）</span></label>
+          <label class="chk"><input type="color" id="vBg" value="#11131a"><span>背景の色</span></label>
+        </div>
+      </details>
+    </div>
+  </section>
+  <aside class="st-right" id="right" aria-label="2D・設定"></aside>
+</div>
+<div class="st-timeline" id="timeline" hidden></div>
+<div class="st-hint" id="hint" data-def="">ボタンにマウスをのせると、ここに説明が出ます。</div>
+<nav class="mtabs" id="mtabs" aria-label="パネルの切りかえ">
+  <button type="button" data-sheet="left" aria-pressed="true">🛠 ツール</button>
+  <button type="button" data-sheet="none" aria-pressed="false">👁 3D だけ</button>
+  <button type="button" data-sheet="right" aria-pressed="false">🖼 2D・設定</button>
+</nav>
+<div class="dropzone" aria-hidden="true"><div>ここにファイルを落として読みこみ<br><small>.png / .geo.json / .bbmodel / .mcpack / .mcaddon / .animation.json</small></div></div>
+<input type="file" id="fileIn" hidden>
+<noscript><p style="padding:20px;color:#fff">BE スタジオを使うには JavaScript を有効にしてください。</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
