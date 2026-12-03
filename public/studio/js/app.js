@@ -99,6 +99,7 @@ requestAnimationFrame(loop);
 
 // ---------------------------------------------------------------- プロジェクト
 A.setProject = (p, opts = {}) => {
+  if (S.p && S.p !== p) { clearTimeout(saveTimer); try { saveProject(S.p); } catch (e) { /* */ } }   // 切りかえる前に、いまの作品を保存
   S.p = p; S.sel = { bone: null, cube: null }; S.anim.id = p.anims[0] ? p.anims[0].id : null; S.anim.time = 0; S.anim.playing = false; S.anim.key = null;
   skinPoseCache.key = null;
   if (R) { R.setProject(p); R.selCubes = []; R.selBone = null; R.cursors = []; R.opt.block = p.kind === "block"; }
@@ -153,12 +154,13 @@ A.legacySkin = legacySkin;
 // ---------------------------------------------------------------- モード
 A.setMode = (m, force) => {
   if (!S.p) return;
-  if (S.p.kind === "skin" && m === "model") { toast("スキンは形が決まっています。「ペイント」でぬってください（モブにしたいときは「プロジェクト」→「スキンからモブを作る」）"); m = "paint"; }
-  if (S.p.kind === "block" && m === "anim") { toast("ブロックにはアニメはありません"); m = "model"; }
+  // スキンは形が決まっている／ブロックは動かない → 新しくモブ・ブロックを作る窓を出す
+  if (S.p.kind === "skin" && m === "model") { D.modelChooser("model"); return; }
+  if (S.p.kind === "block" && m === "anim") { D.modelChooser("anim"); return; }
   if (S.mode === m && !force) return;
   S.mode = m; S.anim.playing = false;
   document.body.dataset.mode = m;
-  $$("#modes [data-mode]").forEach((b) => { b.setAttribute("aria-selected", b.dataset.mode === m ? "true" : "false"); b.disabled = (S.p.kind === "skin" && b.dataset.mode === "model") || (S.p.kind === "block" && b.dataset.mode === "anim"); });
+  $$("#modes [data-mode]").forEach((b) => { b.setAttribute("aria-selected", b.dataset.mode === m ? "true" : "false"); b.disabled = false; });
   $("#timeline").hidden = m !== "anim";
   if (m === "anim") buildTimeline();
   if (R) { R.cursors = []; R.gizmo = null; }

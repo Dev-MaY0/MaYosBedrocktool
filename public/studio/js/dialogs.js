@@ -44,7 +44,7 @@ function miniViewer(canvas, p, o = {}) {
 export function startDialog(first) {
   const card = (icon, title, desc, fn, cls = "") => h("button", { type: "button", class: "tcard " + cls, onclick: fn }, h("span", { class: "tci" }, icon), h("b", null, title), h("small", null, desc));
   let m;
-  const open = (p) => { A.setProject(p); m.close(); };
+  const open = (p, mode) => { A.setProject(p, mode ? { mode } : {}); m.close(); };
   const mobs = Object.entries(TEMPLATES).filter(([, t]) => t.kind === "entity"), blocks = Object.entries(TEMPLATES).filter(([, t]) => t.kind === "block");
   const recent = listProjects();
   const body = h("div", { class: "start" },
@@ -56,10 +56,10 @@ export function startDialog(first) {
       card("👩", "アレックス型", "うでが 3 ドット", () => open(A.createProject("skin", null, { name: "マイスキン", slim: true, skinOpts: { ...defaultSkinOpts(), slim: true, hair: "long" } }))),
       card("🖼", "画像から", "PNG のスキンを読みこむ", () => { m.close(); A.pickFile(".png"); })),
     h("h3", null, "🐷 モブ（動くキャラ）", h("small", null, "　アドオンにすると、スポーンエッグで出せます")),
-    h("div", { class: "tgrid" }, mobs.map(([id, t]) => card(t.icon, t.name, t.desc, () => open(A.createProject("entity", id, { name: t.name.replace(/（.*）/, "") }))))),
-    S.p && S.p.kind === "skin" ? h("div", { class: "tgrid" }, card("✨", "いまのスキンからモブを作る", "このスキンのキャラが、ゲームの中で歩きまわる！", () => open(skinToMob()), "hot wide")) : null,
+    h("div", { class: "tgrid" }, mobs.map(([id, t]) => card(t.icon, t.name, t.desc, () => open(A.createProject("entity", id, { name: t.name.replace(/（.*）/, "") }), "model")))),
+    S.p && S.p.kind === "skin" ? h("div", { class: "tgrid" }, card("✨", "いまのスキンからモブを作る", "このスキンのキャラが、ゲームの中で歩きまわる！", () => open(skinToMob(), "model"), "hot wide")) : null,
     h("h3", null, "🧱 ブロック（置けるもの）"),
-    h("div", { class: "tgrid" }, blocks.map(([id, t]) => card(t.icon, t.name, t.desc, () => open(A.createProject("block", id, { name: t.name.replace(/（.*）/, "") }))))),
+    h("div", { class: "tgrid" }, blocks.map(([id, t]) => card(t.icon, t.name, t.desc, () => open(A.createProject("block", id, { name: t.name.replace(/（.*）/, "") }), "model")))),
     h("h3", null, "📂 ファイルをひらく"),
     h("div", { class: "tgrid" }, card("📂", "ファイルをえらぶ", ".png / .geo.json / .bbmodel / .mcpack / .mcaddon / .animation.json", () => { m.close(); A.pickFile(); }, "wide")),
     h("p", { class: "sub" }, "ファイルは、この画面にドラッグ＆ドロップしても読みこめます。"),
@@ -70,6 +70,26 @@ export function startDialog(first) {
       h("button", { type: "button", class: "rdel", "aria-label": "消す", title: "消す", onclick: async (e) => { if (!(await confirmBox(`「${r.name}」を消しますか？（元に戻せません）`, "消す", true))) return; deleteProject(r.pid); e.target.closest(".ritem").remove(); } }, "🗑"))))] : null,
   );
   m = modal({ title: first ? "何をつくる？" : "プロジェクト", body, buttons: [], wide: true, cls: "startdlg" });
+}
+// スキンで「モデル」、ブロックで「アニメ」を押したとき … 新しくモブ・ブロックを作る
+export function modelChooser(target) {
+  const anim = target === "anim";
+  let m;
+  const go = (p) => { m.close(); A.setProject(p, { mode: anim ? "anim" : "model" }); toast(anim ? "アニメのモードにしました。左の「ワンクリックで作る」から始められます" : "モデルのモードにしました。パーツをクリックすると、矢印で動かせます", "ok", 4000); };
+  const card = (icon, title, desc, fn, cls = "") => h("button", { type: "button", class: "tcard " + cls, onclick: fn }, h("span", { class: "tci" }, icon), h("b", null, title), h("small", null, desc));
+  const name = (t) => t.name.replace(/（.*）/, "");
+  const mobs = Object.entries(TEMPLATES).filter(([, t]) => t.kind === "entity"), blocks = Object.entries(TEMPLATES).filter(([, t]) => t.kind === "block");
+  m = modal({
+    title: anim ? "🎬 アニメを作る" : "🧊 モデル（形）を作る", wide: true, cls: "startdlg", buttons: [{ label: "やめる" }],
+    body: h("div", { class: "start" },
+      h("div", { class: "hello" }, h("b", null, anim ? "ブロックは動かないので、アニメはありません。" : "スキンは形が決まっているので、形を作るときは「モブ」か「ブロック」を新しく作ります。"),
+        h("span", null, `いまの「${S.p.name}」は自動で保存されています（「📁 プロジェクト」→「最近の作品」でもどれます）。`)),
+      S.p.kind === "skin" ? h("div", { class: "tgrid" }, card("✨", "いまのスキンからモブを作る", "このスキンのキャラの形を、そのまま編集できます", () => go(skinToMob()), "hot wide")) : null,
+      h("h3", null, "🐷 モブ（動くキャラ）"),
+      h("div", { class: "tgrid" }, mobs.map(([id, t]) => card(t.icon, t.name, t.desc, () => go(A.createProject("entity", id, { name: name(t) }))))),
+      anim ? null : [h("h3", null, "🧱 ブロック（置けるもの）"), h("div", { class: "tgrid" }, blocks.map(([id, t]) => card(t.icon, t.name, t.desc, () => go(A.createProject("block", id, { name: name(t) })))))],
+    ),
+  });
 }
 function skinToMob() {
   const src = S.p, p = A.createProject("entity", "humanoid", { name: (src.name || "マイスキン") + "のモブ", image: src.tex.canvas });

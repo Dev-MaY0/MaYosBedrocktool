@@ -370,7 +370,7 @@ ol.guide li { margin: 6px 0; }
   .modes { order: 3; margin: 0; flex: 1 1 100%; justify-content: center; }
   .modes button { flex: 1; justify-content: center; }
   .modes button span { display: inline; font-size: 13px; }
-  .wide { display: none; }
+  .wideonly { display: none; }
   .savest { display: none; }
   .st-main { display: flex; flex-direction: column; overflow: hidden; }
   .st-view { order: 1; flex: 1 1 0; min-height: 120px; }
