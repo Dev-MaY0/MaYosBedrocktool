@@ -129,7 +129,7 @@ export class TextureView {
   toPx(mx, my) { return [Math.floor((mx - this.ox) / this.zoom), Math.floor((my - this.oy) / this.zoom)]; }
   pos(e) { const r = this.cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
   down(e) {
-    this.cv.setPointerCapture(e.pointerId);
+    try { this.cv.setPointerCapture(e.pointerId); } catch (er) { /* 取れなくても続ける */ }
     const [mx, my] = this.pos(e);
     this.ptrs.set(e.pointerId, [mx, my]);
     if (this.ptrs.size === 2) {   // 2 本指 → 拡大・移動

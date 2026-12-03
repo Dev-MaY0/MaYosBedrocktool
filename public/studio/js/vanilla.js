@@ -181,6 +181,20 @@ export function paintFace(p, region, im, face, tint) {
   g.restore();
   t.img = g.getImageData(0, 0, t.w, t.h); t.ver++;
 }
+// 自分の画像を、面にぴったり合わせてはる（大きさがちがっても全体が入る）
+export function paintFaceFit(p, region, im) {
+  if (!region || !im || !region.w || !region.h) return;
+  const t = p.tex, q = regionRect(region, texScale(p)), g = t.ctx;
+  g.save(); g.imageSmoothingEnabled = false;
+  g.clearRect(q.x, q.y, q.w, q.h);
+  g.translate(region.w < 0 ? q.x + q.w : q.x, region.h < 0 ? q.y + q.h : q.y); g.scale(region.w < 0 ? -1 : 1, region.h < 0 ? -1 : 1);
+  g.drawImage(im, 0, 0, im.naturalWidth || im.width, im.naturalHeight || im.height, 0, 0, q.w, q.h);
+  g.restore();
+  t.img = g.getImageData(0, 0, t.w, t.h); t.ver++;
+}
+// stamp（{img, tint, fit}）を面にはる … 自分の画像は「ぴったり」か「くりかえす」をえらべる
+export function stampFace(p, region, face, st) { if (st.fit) paintFaceFit(p, region, st.img); else paintFace(p, region, st.img, face, st.tint); }
+
 // spec … "stone" か {north: "...", up: "...", ...}（* はほかの面すべて）
 export function paintCube(p, cube, spec) {
   const R = faceRegions(cube); let any = false;

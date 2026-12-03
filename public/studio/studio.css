@@ -313,6 +313,7 @@ dialog.st-dlg::backdrop { background: rgba(0, 0, 0, .55); }
 .mat { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 1px solid transparent; background: none; border-radius: var(--r); padding: 5px 2px; color: var(--sub); font-size: 10.5px; line-height: 1.25; text-align: center; }
 .mat img { width: 40px; height: 40px; image-rendering: pixelated; border-radius: 3px; background: #222226; }
 .mat:hover { background: var(--hover); color: var(--text); }
+.mat .addic { width: 40px; height: 40px; display: grid; place-items: center; border: 1px dashed var(--line2); border-radius: 3px; color: var(--sub); }
 .mat.on { border-color: var(--accent-l); background: var(--accent-w); color: var(--text); }
 .search { position: relative; margin-bottom: 8px; }
 .search svg { position: absolute; left: 8px; top: 7px; color: var(--faint); }

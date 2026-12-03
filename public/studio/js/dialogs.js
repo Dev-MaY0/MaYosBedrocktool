@@ -3,7 +3,7 @@
 //  制作: MaYo (mayo01297)  二次配布禁止
 // =====================================================================
 import { S, A, emit, changed, pushUndo, select, selCube, listProjects, loadProject, deleteProject, prefGet, prefSet } from "./state.js";
-import { h, download, canvasToBytes, sanitizeId, hexToRgb, rgbToHex, jsonStr, r4 } from "./util.js";
+import { h, download, canvasToBytes, sanitizeId, hexToRgb, rgbToHex, jsonStr, r4, readFile, loadImage } from "./util.js";
 import { modal, toast, confirmBox, chips, swatches, slider, check, select as selectF, colorInput, btn, ibtn, numField } from "./ui.js";
 import { icon } from "./icons.js";
 import { TEMPLATES, validate, allCubes, faceRegions, regionRect, texSync, texResize, texScale, makeShape, SHAPES, newBone, newCube, newProject, uniqueBoneName, cubeCenter, fillCubeFlat, FACES, texFromSource, boneByName, makeTexture, relayout } from "./model.js";
@@ -192,10 +192,28 @@ export function skinMakerDialog(asNew) {
   requestAnimationFrame(() => { viewer = miniViewer(cv, preview, { pose: "walk" }); });
 }
 
-// ---------------------------------------------------------------- テクスチャ（マイクラ公式・自動生成）
+// ---------------------------------------------------------------- 自分の画像の一覧（このブラウザに保存。大きすぎる画像はこの間だけ）
+const myImgs = [];
+let myLoaded = false;
+async function loadMine() {
+  if (myLoaded) return; myLoaded = true;
+  for (const it of prefGet("myTex", [])) { try { myImgs.push({ name: it.name, src: it.src, img: await loadImage(it.src) }); } catch (e) { /* こわれた画像はとばす */ } }
+}
+function saveMine() { prefSet("myTex", myImgs.filter((x) => x.src.length < 400000).slice(-16).map(({ name, src }) => ({ name, src }))); }
+function addMine(done) {
+  const fi = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif", multiple: true });
+  fi.addEventListener("change", async () => {
+    let n = 0;
+    for (const f of fi.files || []) { try { const src = await readFile(f, "dataurl"); myImgs.push({ name: f.name, src, img: await loadImage(src) }); n++; } catch (e) { toast(`${f.name} を読みこめませんでした`, "warn"); } }
+    if (n) { saveMine(); done(true); }
+  });
+  fi.click();
+}
+
+// ---------------------------------------------------------------- テクスチャ（マイクラ公式・自動生成・自分の画像）
 export function texgenDialog(o = {}) {
   const sel = selCube();
-  let tab = V.has() ? "mc" : prefGet("texTab", V.has() ? "mc" : "gen");
+  let tab = prefGet("texTab", V.has() ? "mc" : "gen");
   let m, chosen = null;   // {img, src, name, tint, id}
   const big = h("canvas", { class: "tgprev", width: 192, height: 192 });
   const drawPrev = (src) => { const x = big.getContext("2d"); x.clearRect(0, 0, 192, 192); if (!src) return; x.imageSmoothingEnabled = false; const fw = src.width, fh = src.height > src.width ? src.width : src.height; for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) x.drawImage(src, 0, 0, fw, fh, i * 64, j * 64, 64, 64); };
@@ -248,7 +266,36 @@ export function texgenDialog(o = {}) {
     right.append(h("div", { class: "search" }, icon("search", 14), q), grid);
     fillGrid();
   };
-  const show = (t) => { tab = t; prefSet("texTab", t); chosen = null; (t === "mc" ? showMC : showGen)(); };
+  // 自分の画像（PNG・JPG）… パーツ・面にはる。「ぴったり」は面いっぱいに合わせる、「くりかえす」は 16 ドット = 1 ブロックでならべる
+  let fit = prefGet("myFit", true);
+  const showMine = async () => {
+    left.innerHTML = ""; right.innerHTML = "";
+    await loadMine();
+    const nameLab = h("div", { class: "sub" });
+    const prev = () => {
+      if (!chosen || !chosen.mine) return drawPrev(null);
+      if (!fit) return drawPrev(chosen.img);
+      const x = big.getContext("2d"), im = chosen.img, s = Math.min(192 / im.width, 192 / im.height);
+      x.clearRect(0, 0, 192, 192); x.imageSmoothingEnabled = false; x.drawImage(im, (192 - im.width * s) / 2, (192 - im.height * s) / 2, im.width * s, im.height * s);
+    };
+    const grid = h("div", { class: "matgrid" });
+    const pick = (it, b) => { grid.querySelectorAll(".on").forEach((x) => x.classList.remove("on")); b.classList.add("on"); chosen = { img: it.img, src: it.src, name: it.name, tint: null, mine: true, fit }; nameLab.textContent = `${it.name}（${it.img.width}×${it.img.height}）`; prev(); };
+    const fill = (selectLast) => {
+      grid.innerHTML = "";
+      grid.appendChild(h("button", { type: "button", class: "mat", title: "画像を追加（PNG・JPG）", onclick: () => addMine((n) => fill(n)) }, h("span", { class: "addic" }, icon("plus", 20)), h("span", null, "追加")));
+      myImgs.forEach((it, i) => {
+        const b = h("button", { type: "button", class: "mat" + (chosen && chosen.src === it.src ? " on" : ""), title: it.name, onclick: () => pick(it, b) }, h("img", { src: it.src, alt: "" }), h("span", null, it.name.replace(/\.\w+$/, "")));
+        grid.appendChild(b);
+        if (selectLast && i === myImgs.length - 1) pick(it, b);
+      });
+    };
+    left.append(big, nameLab, h("div", { class: "lab" }, "面への合わせ方"),
+      chips([[true, "ぴったり"], [false, "くりかえす"]], fit, (v) => { fit = v; prefSet("myFit", v); if (chosen && chosen.mine) chosen.fit = v; prev(); }),
+      h("div", { class: "row" }, btn("", () => { if (!chosen || !chosen.mine) return; const i = myImgs.findIndex((x) => x.src === chosen.src); if (i >= 0) myImgs.splice(i, 1); saveMine(); chosen = null; nameLab.textContent = ""; fill(); prev(); }, { icon: "trash", hint: "えらんだ画像を一覧から消す" })));
+    right.append(grid);
+    fill(); prev();
+  };
+  const show = (t) => { tab = t; prefSet("texTab", t); chosen = null; (t === "mc" ? showMC : t === "mine" ? showMine : showGen)(); };
   const apply = (target) => {
     if (!chosen) { toast("テクスチャをえらんでください"); return false; }
     if (target === "stamp") { S.stamp = chosen; S.painter.tool = "stamp"; emit("stamp"); emit("tool"); if (S.mode !== "paint") A.setMode("paint"); toast("面をクリックすると、はれます"); return; }
@@ -259,10 +306,10 @@ export function texgenDialog(o = {}) {
       if (target === "whole") fillRect(S.p.tex, { x: 0, y: 0, w: S.p.tex.w, h: S.p.tex.h }, mat, { ...opts, k: texScale(S.p), depth: false });
       else for (const c of cubes) paintCube(S.p, c, mat, opts);
       texSync(S.p.tex);
-    } else { for (const c of cubes) { const R = faceRegions(c); for (const f of FACES) if (R[f]) V.paintFace(S.p, R[f], chosen.img, f, chosen.tint); } texSync(S.p.tex); }
+    } else { for (const c of cubes) { const R = faceRegions(c); for (const f of FACES) if (R[f]) V.stampFace(S.p, R[f], f, chosen); } texSync(S.p.tex); }
     emit("texture"); emit("dirty");
   };
-  const body = h("div", null, tabs([["mc", "マイクラ"], ["gen", "自動生成"]], tab, show), h("div", { class: "texgen" }, left, right));
+  const body = h("div", null, tabs([["mc", "マイクラ"], ["gen", "自動生成"], ["mine", "自分の画像"]], tab, show), h("div", { class: "texgen" }, left, right));
   show(tab);
   const buttons = [{ label: "スタンプにする", onClick: () => apply("stamp") }];
   if (!o.stamp) {

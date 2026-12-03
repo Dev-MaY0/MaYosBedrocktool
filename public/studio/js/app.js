@@ -354,7 +354,7 @@ function pick(mx, my, forPaint) {
 view.addEventListener("contextmenu", (e) => e.preventDefault());
 view.addEventListener("pointerdown", (e) => {
   if (!R || !S.p) return;
-  view.setPointerCapture(e.pointerId);
+  try { view.setPointerCapture(e.pointerId); } catch (er) { /* 取れなくても続ける */ }
   const p = pos(e); ptrs.set(e.pointerId, p);
   if (ptrs.size === 2) {
     if (act && act.type === "paint") endStroke();
@@ -467,7 +467,7 @@ function paintHit(hit, first) {
   if (P.mirror) { const m = R.mirrorHit(hit); if (m && !(m.cube === hit.cube && m.face === hit.face && m.px === hit.px && m.py === hit.py)) targets.push(m); }
   targets.forEach((h0, i) => {
     const clip = P.faceOnly ? regionRect(h0.region, k) : null;
-    if (P.tool === "stamp") { if (first && S.stamp) V.paintFace(S.p, h0.region, S.stamp.img, h0.face, S.stamp.tint); }
+    if (P.tool === "stamp") { if (first && S.stamp) V.stampFace(S.p, h0.region, h0.face, S.stamp); }
     else if (P.tool === "fill") {
       if (!first) return;
       if (P.fillMode === "face") P.solid(t, regionRect(h0.region, k));
@@ -518,7 +518,7 @@ function paint2D(phase, x, y, e, cancel) {
     const o = owner(x, y), clip = P.faceOnly && o ? regionRect(o.region, k) : null;
     s2 = { x0: x, y0: y, last: [x, y], clip, mlast: null };
     if (tool === "line" || tool === "rect") { TV.preview = [[x, y]]; TV.draw(); return; }
-    if (tool === "stamp") { if (o) V.paintFace(S.p, o.region, S.stamp.img, o.face, S.stamp.tint); }
+    if (tool === "stamp") { if (o) V.stampFace(S.p, o.region, o.face, S.stamp); }
     else if (tool === "fill") {
       if (P.fillMode === "face" && o) P.solid(t, regionRect(o.region, k));
       else if (P.fillMode === "cube" && o) { const Rg = faceRegions(o.cube); for (const f of FACES) if (Rg[f]) P.solid(t, regionRect(Rg[f], k)); }
