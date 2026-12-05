@@ -87,6 +87,7 @@ button { font: inherit; color: inherit; }
 .hero-sites { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; animation: up 1.35s ease both; }
 .site-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px 6px 7px; border-radius: 999px; background: rgba(23, 17, 15, .55); border: 1px solid rgba(255, 255, 255, .18); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); text-decoration: none; font-weight: 800; font-size: .9rem; transition: border-color .2s, transform .2s; }
 .site-chip img { width: 26px; height: 26px; border-radius: 50%; background: #fff; }
+.site-chip .chip-ic { width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #e2561b; display: grid; place-items: center; flex: none; }
 .site-chip:hover { border-color: var(--line2); transform: translateY(-2px); }
 .scroll { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); color: #fff; font-size: 1.6rem; text-decoration: none; opacity: .85; animation: bounce 2s infinite; }
 @keyframes bounce { 0%, 20%, 50%, 80%, 100% { transform: translateX(-50%) translateY(0); } 40% { transform: translateX(-50%) translateY(-14px); } 60% { transform: translateX(-50%) translateY(-7px); } }
@@ -114,7 +115,7 @@ button { font: inherit; color: inherit; }
 .box { background: linear-gradient(180deg, var(--card2), var(--card)); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
 
 /* サイト */
-.sites { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px; max-width: 860px; margin: 0 auto; }
+.sites { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px; max-width: 1040px; margin: 0 auto; }
 .site { position: relative; overflow: hidden; display: flex; align-items: center; gap: 18px; padding: 24px; text-decoration: none; transition: transform .3s, box-shadow .3s, border-color .3s; }
 .site::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--bar, var(--grad)); }
 .site:hover { transform: translateY(-6px); box-shadow: var(--glow); }
@@ -125,6 +126,10 @@ button { font: inherit; color: inherit; }
 .site .go { margin-left: auto; font-size: 1.4rem; color: var(--c2); transition: transform .2s; }
 .site:hover .go { transform: translateX(5px); }
 .site.kamen { --bar: linear-gradient(90deg, #ff8a1f, #ff3d3d); }
+.site.dl { --bar: linear-gradient(90deg, #ffd166, #ff7a18); }
+@media (min-width: 640px) and (max-width: 1099px) { .sites { grid-template-columns: 1fr 1fr; } .sites > .site:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+@media (min-width: 1100px) { .sites { grid-template-columns: repeat(3, 1fr); } }
+.site .site-ic { width: 72px; height: 72px; border-radius: 16px; flex: none; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #ffb35c, #ff6a1a); box-shadow: 0 4px 14px rgba(0, 0, 0, .4); }
 
 /* 最新情報 */
 .feed { list-style: none; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
@@ -282,7 +287,7 @@ button { font: inherit; color: inherit; }
   .steps { flex-direction: column; }
   .step { width: 100%; max-width: 340px; }
   .site { padding: 20px; }
-  .site img { width: 60px; height: 60px; }
+  .site img, .site .site-ic { width: 60px; height: 60px; }
   .staff { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .req { padding: 22px 16px; }
   .req-cats { grid-template-columns: repeat(2, 1fr); }
@@ -331,6 +336,7 @@ button { font: inherit; color: inherit; }
     <nav class="hero-sites" aria-label="サイト">
       <a class="site-chip" href="https://tool.m-ayosaba.com/"><img src="/_home/img/tool.png" alt="" width="26" height="26">MaYoSaBa BE TOOL</a>
       <a class="site-chip" href="https://kamen.m-ayosaba.com/"><img src="/_home/img/kamen.webp" alt="" width="26" height="26">かめん部</a>
+      <a class="site-chip" href="https://download.m-ayosaba.com/"><span class="chip-ic"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11M7 10l5 5 5-5M5 20h14"/></svg></span>ダウンロード</a>
     </nav>
   </div>
   <a class="scroll" href="#sites" aria-label="下へ">↓</a>
@@ -351,6 +357,11 @@ button { font: inherit; color: inherit; }
         <a class="site box kamen fade" href="https://kamen.m-ayosaba.com/">
           <img src="/_home/img/kamen.webp" alt="" width="72" height="72">
           <div><h3>かめん部</h3><p>YouTube グループ</p><small>kamen.m-ayosaba.com</small></div>
+          <span class="go" aria-hidden="true">→</span>
+        </a>
+        <a class="site box dl fade" href="https://download.m-ayosaba.com/">
+          <span class="site-ic"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11M7 10l5 5 5-5M5 20h14"/></svg></span>
+          <div><h3>ダウンロード</h3><p>アドオン・マップの配布</p><small>download.m-ayosaba.com</small></div>
           <span class="go" aria-hidden="true">→</span>
         </a>
       </div>
@@ -493,6 +504,7 @@ button { font: inherit; color: inherit; }
     <nav class="flinks" aria-label="リンク">
       <a href="https://tool.m-ayosaba.com/">MaYoSaBa BE TOOL</a>
       <a href="https://kamen.m-ayosaba.com/">かめん部</a>
+      <a href="https://download.m-ayosaba.com/">ダウンロード</a>
       <a data-invite href="https://discord.gg/rnNZg3bsq3" target="_blank" rel="noopener">Discord</a>
     </nav>
   </div>
