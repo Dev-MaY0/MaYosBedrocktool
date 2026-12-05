@@ -15,6 +15,8 @@
 //  - /api/admin/news … お知らせを書く・直す・消す（/setup/ にログインした管理者だけ）
 //  - /api/works    … 作品の紹介（だれでも読める・公開したものだけ）。/api/works/img/<ID> は作品の画像
 //  - /api/admin/works … 作品を書く・直す・消す（/setup/ にログインした管理者だけ）
+//  - /api/downloads … ダウンロード配布（download.m-ayosaba.com に出す・公開したものだけ）。/img/<ID>・/file/<ID>/<名前>
+//  - /api/admin/downloads … 配布するものを投稿・直す・消す。/api/admin/downloads/chunk はファイルの部品（1MB ずつ）
 //  制作: MaYo (mayo01297)  二次配布禁止
 // =====================================================================
 import { GuildRoom, CODE_RE } from "./guild.js";
@@ -25,6 +27,7 @@ import { newKey, notifyWebhook } from "./shop.js";
 import { checkPage, badCodePage } from "./checkpage.js";
 import { testRelay } from "./relaycheck.js";
 import { gatePage, isSetupAuthed, sessionCookie, sameHash, withSetupKey } from "./setupgate.js";
+import { DL_CHUNK } from "./downloads.js";
 
 export { GuildRoom };
 
@@ -105,6 +108,7 @@ const newsRoom = env => room(env, "__config__");
 const NEWS_CACHE_MS = 15000;
 const newsCaches = new Map();   // site → { items, at }
 let worksCache = null, worksCacheAt = 0;
+let dlCache = null, dlCacheAt = 0;
 
 /**
  * 使っている人の IP（いたずら防止の数え方にだけ使う。そのままは保存しない）
@@ -148,7 +152,7 @@ function sameKey(a, b) {
 }
 
 // パスワード（入室の印）が必要な API
-const ADMIN_API = new Set(["/api/setup/status", "/api/setup", "/api/setup/relay", "/api/setup/relay/test", "/api/setup/vps", "/api/admin/chat", "/api/admin/news", "/api/admin/works", "/api/admin/home", "/api/admin/shop"]);
+const ADMIN_API = new Set(["/api/setup/status", "/api/setup", "/api/setup/relay", "/api/setup/relay/test", "/api/setup/vps", "/api/admin/chat", "/api/admin/news", "/api/admin/works", "/api/admin/home", "/api/admin/shop", "/api/admin/downloads", "/api/admin/downloads/chunk"]);
 
 // 設定ボタンの連打よけ（3秒）
 async function recentlyTried(env) {
@@ -165,7 +169,7 @@ function wwwRedirect(request, url, env) {
   if ((request.headers.get("Upgrade") || "").toLowerCase() === "websocket") return null;
   const mains = [];
   try { const m = new URL(String(env.SITE_URL || "").trim()); if (m.protocol === "https:") mains.push(m.hostname.toLowerCase()); } catch (e) { /* なし */ }
-  for (const h of [env.HOME_HOST, env.KAMEN_HOST]) if (h && String(h).trim()) mains.push(String(h).trim().toLowerCase());
+  for (const h of [env.HOME_HOST, env.KAMEN_HOST, env.DL_HOST]) if (h && String(h).trim()) mains.push(String(h).trim().toLowerCase());
   const host = url.hostname.toLowerCase();
   const to = mains.find(m => host === "www." + m);
   if (!to) return null;
@@ -176,6 +180,7 @@ function wwwRedirect(request, url, env) {
  * どのサイトか（ホスト名で決める）
  *   "home"  … HOME_HOST（m-ayosaba.com）… まよ鯖のホーム（public/_home/）
  *   "kamen" … KAMEN_HOST（kamen.m-ayosaba.com）… かめん部（public/_kamen/）
+ *   "dl"    … DL_HOST（download.m-ayosaba.com）… ダウンロード配布（public/_dl/）
  *   "tool"  … それ以外ぜんぶ（tool.m-ayosaba.com・workers.dev・VPS）… このツール
  */
 export function siteOfHost(host, env) {
@@ -184,6 +189,8 @@ export function siteOfHost(host, env) {
   const kamen = String(env.KAMEN_HOST || "").trim().toLowerCase();
   if (home && h === home) return "home";
   if (kamen && h === kamen) return "kamen";
+  const dl = String(env.DL_HOST || "").trim().toLowerCase();
+  if (dl && h === dl) return "dl";
   return "tool";
 }
 
@@ -260,7 +267,7 @@ export default {
     if (path === "/" && (request.method === "GET" || request.method === "HEAD") && env.ASSETS) {
       const site = siteOfHost(url.hostname, env);
       if (site === "tool") return env.ASSETS.fetch(request);
-      return env.ASSETS.fetch(new Request(url.origin + (site === "home" ? "/_home/" : "/_kamen/"), { method: request.method, headers: request.headers }));
+      return env.ASSETS.fetch(new Request(url.origin + (site === "home" ? "/_home/" : site === "dl" ? "/_dl/" : "/_kamen/"), { method: request.method, headers: request.headers }));
     }
     // ---- 制作依頼のページ（m-ayosaba.com/shop/〜 → public/_home/shop/〜）----
     if (/^\/shop(?:\.html|\/.*)?$/.test(url.pathname) && (request.method === "GET" || request.method === "HEAD") && env.ASSETS) {
@@ -509,6 +516,65 @@ export default {
       if (text.length > 1000000) return new Response(JSON.stringify({ ok: false, error: "大きすぎます（画像を小さくしてください）。" }), { status: 413, headers: noStore });
       const r = await newsRoom(env).fetch("https://room/works/op", { method: "POST", body: text });
       worksCache = null;
+      return new Response(r.body, { status: r.status, headers: noStore });
+    }
+
+    // ---- ダウンロード配布（download.m-ayosaba.com）----
+    if (path === "/api/downloads") {
+      if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+      const now = Date.now();
+      if (!dlCache || now - dlCacheAt > NEWS_CACHE_MS) {
+        try {
+          const j = await (await newsRoom(env).fetch("https://room/dl/list")).json();
+          dlCache = Array.isArray(j.items) ? j.items : []; dlCacheAt = now;
+        } catch (e) {
+          if (!dlCache) return cors(json({ ok: false, error: "読みこめませんでした。" }, 503));
+        }
+      }
+      return cors(new Response(request.method === "HEAD" ? null : JSON.stringify({ ok: true, now, items: dlCache }), {
+        status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=15" } }));
+    }
+    const dlImg = /^\/api\/downloads\/img\/([a-z0-9]{10})$/.exec(path);
+    if (dlImg && (request.method === "GET" || request.method === "HEAD")) {
+      const r = await newsRoom(env).fetch("https://room/dl/img?id=" + dlImg[1]);
+      if (!r.ok) return new Response("Not Found", { status: 404, headers: { "Cache-Control": "no-store" } });
+      return new Response(request.method === "HEAD" ? null : r.body, { status: 200, headers: {
+        "Content-Type": r.headers.get("Content-Type") || "application/octet-stream",
+        "Cache-Control": url.searchParams.has("v") ? "public, max-age=31536000, immutable" : "public, max-age=300",
+        "X-Content-Type-Options": "nosniff", "Access-Control-Allow-Origin": "*" } });
+    }
+    // ファイル（/api/downloads/file/<ID>/<名前>。名前は見た目だけで、ID で決まる）
+    const dlFile = /^\/api\/downloads\/file\/([a-z0-9]{10})(?:\/[^/]*)?$/.exec(path);
+    if (dlFile && request.method === "GET") {
+      const r = await newsRoom(env).fetch("https://room/dl/file?id=" + dlFile[1]);
+      if (!r.ok) return new Response("ファイルが見つかりません（消されたか、まだ公開されていません）。", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+      const name = decodeURIComponent(r.headers.get("X-File-Name") || "download");
+      const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+      return new Response(r.body, { status: 200, headers: {
+        "Content-Type": r.headers.get("Content-Type") || "application/octet-stream",
+        "Content-Length": r.headers.get("Content-Length") || "",
+        "Content-Disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+    }
+    // 投稿・直す・消す（ログインした管理者だけ。上の ADMIN_API で確認ずみ）
+    if (path === "/api/admin/downloads" && request.method === "POST") {
+      const noStore = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+      if (!/^application\/json\b/i.test(request.headers.get("Content-Type") || ""))
+        return new Response(JSON.stringify({ ok: false, error: "JSON で送ってください。" }), { status: 415, headers: noStore });
+      const text = await request.text();
+      if (text.length > 1000000) return new Response(JSON.stringify({ ok: false, error: "大きすぎます（サムネを小さくしてください）。" }), { status: 413, headers: noStore });
+      const r = await newsRoom(env).fetch("https://room/dl/op", { method: "POST", body: text });
+      dlCache = null;
+      return new Response(r.body, { status: r.status, headers: noStore });
+    }
+    if (path === "/api/admin/downloads/chunk" && request.method === "POST") {
+      const noStore = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+      const len = Number(request.headers.get("Content-Length") || "0");
+      if (len > DL_CHUNK) return new Response(JSON.stringify({ ok: false, error: "部品が大きすぎます。" }), { status: 413, headers: noStore });
+      const bytes = await request.arrayBuffer();
+      if (bytes.byteLength > DL_CHUNK) return new Response(JSON.stringify({ ok: false, error: "部品が大きすぎます。" }), { status: 413, headers: noStore });
+      const q = new URLSearchParams({ id: url.searchParams.get("id") || "", u: url.searchParams.get("u") || "", i: url.searchParams.get("i") || "" });
+      const r = await newsRoom(env).fetch("https://room/dl/chunk?" + q, { method: "POST", body: bytes });
       return new Response(r.body, { status: r.status, headers: noStore });
     }
 

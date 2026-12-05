@@ -1,0 +1,261 @@
+<!doctype html>
+<!--
+  まよ鯖 ダウンロード（download.m-ayosaba.com）… まよ鯖のアドオン・マップなどの配布ページ
+  投稿は m-ayosaba.com/setup/ の「ダウンロード配布」から（管理者だけ）
+  制作: MaYo (mayo01297)  二次配布禁止
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>まよ鯖 ダウンロード</title>
+<meta name="description" content="まよ鯖のアドオン・マップ・テクスチャなどをダウンロードできます。制作: MaYo (mayo01297)">
+<link rel="canonical" href="https://download.m-ayosaba.com/">
+<meta name="theme-color" content="#0b0d12">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="まよ鯖">
+<meta property="og:title" content="まよ鯖 ダウンロード">
+<meta property="og:description" content="まよ鯖のアドオン・マップ・テクスチャなどをダウンロードできます。">
+<meta property="og:url" content="https://download.m-ayosaba.com/">
+<meta property="og:image" content="https://download.m-ayosaba.com/img/mayosaba.png">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/png" href="/img/mayosaba-64.png">
+<link rel="apple-touch-icon" href="/img/mayosaba.png">
+<link rel="preload" as="image" href="/_dl/img/bg.webp">
+<style>
+:root {
+  color-scheme: dark;
+  --text: #f2f3f5; --sub: #b3b7bf; --faint: #7d828c; --line: rgba(255, 255, 255, .12); --line2: rgba(255, 255, 255, .2);
+  --glass: rgba(16, 18, 24, .62); --glass2: rgba(24, 27, 35, .78); --accent: #ff7a18; --accent-h: #ff9442;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: #0b0d12; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; color: var(--text); font-family: var(--font); font-size: 14.5px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+/* 背景（ぼかした写真＋暗く） */
+body::before { content: ""; position: fixed; inset: -40px; z-index: -2; background: #0b0d12 url(/_dl/img/bg.webp) center / cover no-repeat; filter: blur(10px) saturate(1.25) brightness(.85); }
+body::after { content: ""; position: fixed; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(8, 10, 14, .1) 0%, rgba(8, 10, 14, .35) 50%, rgba(8, 10, 14, .7) 100%); }
+a { color: inherit; }
+button, input { font: inherit; color: inherit; }
+svg { display: block; flex: none; }
+
+header { position: sticky; top: 0; z-index: 10; background: rgba(10, 12, 16, .55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.hin { max-width: 1120px; margin: 0 auto; padding: 0 16px; height: 56px; display: flex; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 700; letter-spacing: .02em; }
+.brand img { width: 30px; height: 30px; border-radius: 50%; }
+.brand small { font-weight: 600; color: var(--sub); font-size: 13px; }
+nav { margin-left: auto; display: flex; gap: 4px; }
+nav a { text-decoration: none; color: var(--sub); font-size: 13.5px; font-weight: 600; padding: 6px 11px; border-radius: 8px; }
+nav a:hover { color: var(--text); background: rgba(255, 255, 255, .08); }
+
+main { max-width: 1120px; margin: 0 auto; padding: 40px 16px 30px; }
+.hero h1 { margin: 0; font-size: clamp(28px, 5vw, 40px); font-weight: 700; letter-spacing: .02em; }
+.hero p { margin: 6px 0 0; color: var(--sub); }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 26px 0 18px; }
+.search { position: relative; flex: 1 1 240px; max-width: 360px; }
+.search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--faint); }
+.search input { width: 100%; height: 40px; border: 1px solid var(--line); background: var(--glass); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-radius: 10px; padding: 0 12px 0 36px; outline: none; }
+.search input:focus { border-color: rgba(255, 138, 40, .7); }
+.cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.cats button { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: var(--sub); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.cats button:hover { color: var(--text); }
+.cats button.on { color: #fff; border-color: rgba(255, 138, 40, .75); background: rgba(255, 122, 24, .22); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.card { display: flex; flex-direction: column; background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; cursor: pointer; transition: border-color .15s, transform .15s; }
+.card:hover { border-color: var(--line2); transform: translateY(-2px); }
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.thumb { aspect-ratio: 16 / 9; background: rgba(255, 255, 255, .05); display: grid; place-items: center; color: var(--faint); overflow: hidden; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cb { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: var(--sub); }
+.tag { border: 1px solid var(--line); border-radius: 6px; padding: 0 7px; }
+.tag.pin { border-color: rgba(255, 138, 40, .6); color: #ffb47a; }
+.cb h3 { margin: 2px 0 0; font-size: 16px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.cb p { margin: 0; color: var(--sub); font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cf { margin-top: auto; padding-top: 10px; display: flex; align-items: center; gap: 10px; }
+.cf .meta { color: var(--faint); font-size: 12px; margin-right: auto; }
+.dl { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 9px; background: var(--accent); color: #fff; font-weight: 700; font-size: 13.5px; text-decoration: none; border: 0; cursor: pointer; white-space: nowrap; }
+.dl:hover { background: var(--accent-h); }
+.dl.big { height: 46px; padding: 0 22px; font-size: 15.5px; border-radius: 11px; }
+.empty { text-align: center; color: var(--sub); padding: 60px 10px; background: var(--glass); border: 1px solid var(--line); border-radius: 14px; }
+
+dialog { border: 1px solid var(--line2); border-radius: 16px; padding: 0; width: calc(100% - 24px); max-width: 760px; max-height: calc(100dvh - 24px); background: var(--glass2); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); color: var(--text); box-shadow: 0 30px 80px rgba(0, 0, 0, .6); overflow: hidden; }
+dialog[open] { display: flex; flex-direction: column; }
+dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.dhead { position: relative; }
+.dhead .thumb { border-bottom: 1px solid var(--line); }
+.x { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .55); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.x:hover { background: rgba(0, 0, 0, .75); }
+.dbody { padding: 18px 22px 22px; overflow-y: auto; }
+.dbody h2 { margin: 6px 0 4px; font-size: 22px; line-height: 1.35; overflow-wrap: anywhere; }
+.dsum { color: var(--sub); margin: 0 0 14px; }
+.dact { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 4px 0 18px; }
+.ghost { display: inline-flex; align-items: center; gap: 7px; height: 46px; padding: 0 16px; border-radius: 11px; border: 1px solid var(--line2); background: rgba(255, 255, 255, .06); font-weight: 600; cursor: pointer; }
+.ghost:hover { background: rgba(255, 255, 255, .12); }
+.desc { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.8; margin: 0 0 18px; }
+.desc a { color: #ffb47a; }
+.info { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; margin: 0; }
+.info dt { color: var(--faint); }
+.info dd { margin: 0; overflow-wrap: anywhere; }
+
+footer { max-width: 1120px; margin: 0 auto; padding: 24px 16px 40px; color: var(--faint); font-size: 12.5px; text-align: center; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; background: rgba(20, 22, 28, .95); border: 1px solid var(--line2); border-radius: 10px; padding: 9px 16px; font-size: 13.5px; transition: opacity .2s, transform .2s; z-index: 50; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 600px) {
+  main { padding-top: 26px; }
+  .brand small, nav a.tool { display: none; }
+  .grid { grid-template-columns: 1fr; }
+  .dbody { padding: 16px; }
+  .dbody h2 { font-size: 19px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="hin">
+    <a class="brand" href="/"><img src="/img/mayosaba-64.png" alt="" width="30" height="30"><span>まよ鯖</span><small>ダウンロード</small></a>
+    <nav aria-label="ほかのサイト">
+      <a href="https://m-ayosaba.com/">まよ鯖.COM</a>
+      <a class="tool" href="https://tool.m-ayosaba.com/">ツール</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <h1>ダウンロード</h1>
+    <p>アドオン・マップ・テクスチャなど</p>
+  </div>
+  <div class="bar">
+    <label class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20.5 20.5"/></svg>
+      <input type="search" id="q" placeholder="さがす" aria-label="さがす" autocomplete="off">
+    </label>
+    <div class="cats" id="cats" role="toolbar" aria-label="種類"></div>
+  </div>
+  <div class="grid" id="grid" aria-live="polite"></div>
+  <p class="empty" id="empty" hidden>まだありません</p>
+</main>
+
+<dialog id="dlg" aria-labelledby="dTitle">
+  <div class="dhead"><div class="thumb" id="dThumb"></div><button class="x" type="button" id="dClose" aria-label="閉じる"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="dbody">
+    <div class="tags" id="dTags"></div>
+    <h2 id="dTitle"></h2>
+    <p class="dsum" id="dSum"></p>
+    <div class="dact">
+      <a class="dl big" id="dDl" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11M7 10l5 5 5-5M5 20h14"/></svg><span>ダウンロード</span></a>
+      <button class="ghost" type="button" id="dShare"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>リンクをコピー</button>
+    </div>
+    <p class="desc" id="dDesc"></p>
+    <dl class="info" id="dInfo"></dl>
+  </div>
+</dialog>
+
+<footer>© 2026 MaYo（mayo01297）・二次配布禁止（再アップロード・改変しての配布・自作発言はしないでください）</footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+// まよ鯖 ダウンロード  制作: MaYo (mayo01297)  二次配布禁止
+(function () {
+  var CATS = [["all", "すべて"], ["addon", "アドオン"], ["map", "マップ"], ["texture", "テクスチャ"], ["skin", "スキン"], ["tool", "ツール"], ["other", "その他"]];
+  var CATJP = {}; CATS.forEach(function (c) { CATJP[c[0]] = c[1]; });
+  var PACK = '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/></svg>';
+  var DLICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11M7 10l5 5 5-5M5 20h14"/></svg>';
+  var $ = function (id) { return document.getElementById(id); };
+  var items = [], cat = "all", q = "";
+  function size(n) { return n >= 1048576 ? (n / 1048576).toFixed(n >= 104857600 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+  function date(t) { var d = new Date(t); return d.getFullYear() + "/" + (d.getMonth() + 1) + "/" + d.getDate(); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function thumbInto(box, it) {
+    box.textContent = "";
+    if (it.img) { var im = new Image(); im.src = it.img; im.alt = ""; im.loading = "lazy"; im.decoding = "async"; box.appendChild(im); }
+    else box.innerHTML = PACK;
+  }
+  function tags(box, it) {
+    box.textContent = "";
+    if (it.pinned) box.appendChild(el("span", "tag pin", "おすすめ"));
+    box.appendChild(el("span", "tag", CATJP[it.cat] || "その他"));
+    if (it.version) box.appendChild(el("span", "tag", it.version));
+    if (it.mc) box.appendChild(el("span", "tag", "MC " + it.mc));
+  }
+  function render() {
+    var grid = $("grid"); grid.textContent = "";
+    var term = q.trim().toLowerCase();
+    var list = items.filter(function (it) {
+      if (cat !== "all" && it.cat !== cat) return false;
+      if (!term) return true;
+      return (it.title + " " + it.summary + " " + it.body + " " + it.version).toLowerCase().indexOf(term) >= 0;
+    });
+    $("empty").hidden = list.length > 0;
+    $("empty").textContent = items.length ? "見つかりませんでした" : "まだありません";
+    list.forEach(function (it) {
+      var card = el("article", "card"); card.tabIndex = 0; card.setAttribute("aria-label", it.title);
+      var th = el("div", "thumb"); thumbInto(th, it);
+      var cb = el("div", "cb"), tg = el("div", "tags"); tags(tg, it);
+      cb.appendChild(tg); cb.appendChild(el("h3", null, it.title));
+      if (it.summary) cb.appendChild(el("p", null, it.summary));
+      var cf = el("div", "cf"); cf.appendChild(el("span", "meta", size(it.file.size) + "・" + date(it.edited || it.at)));
+      var a = el("a", "dl"); a.href = it.file.url; a.innerHTML = DLICON + "<span>ダウンロード</span>"; a.setAttribute("aria-label", it.title + " をダウンロード");
+      a.addEventListener("click", function (e) { e.stopPropagation(); });
+      cf.appendChild(a); cb.appendChild(cf);
+      card.appendChild(th); card.appendChild(cb);
+      card.addEventListener("click", function () { open(it); });
+      card.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(it); } });
+      grid.appendChild(card);
+    });
+  }
+  function linkify(box, text) {
+    box.textContent = "";
+    var re = /https:\/\/[^\s<>"]+/g, last = 0, m;
+    while ((m = re.exec(text))) {
+      box.appendChild(document.createTextNode(text.slice(last, m.index)));
+      var a = document.createElement("a"); a.href = m[0]; a.textContent = m[0]; a.target = "_blank"; a.rel = "noopener noreferrer"; box.appendChild(a);
+      last = m.index + m[0].length;
+    }
+    box.appendChild(document.createTextNode(text.slice(last)));
+  }
+  var cur = null;
+  function open(it, noPush) {
+    cur = it;
+    thumbInto($("dThumb"), it); tags($("dTags"), it);
+    $("dTitle").textContent = it.title; $("dSum").textContent = it.summary || ""; $("dSum").hidden = !it.summary;
+    linkify($("dDesc"), it.body || ""); $("dDesc").hidden = !it.body;
+    $("dDl").href = it.file.url;
+    var info = $("dInfo"); info.textContent = "";
+    [["ファイル", it.file.name], ["大きさ", size(it.file.size)], ["バージョン", it.version], ["対応", it.mc], ["公開", date(it.at)], ["更新", it.edited ? date(it.edited) : ""], ["ダウンロード", it.dl ? it.dl.toLocaleString() + " 回" : ""]]
+      .forEach(function (r) { if (!r[1]) return; info.appendChild(el("dt", null, r[0])); info.appendChild(el("dd", null, r[1])); });
+    if (!noPush) history.replaceState(null, "", "?id=" + it.id);
+    var d = $("dlg"); if (!d.open) { try { d.showModal(); } catch (e) { d.setAttribute("open", ""); } }
+    $("dlg").querySelector(".dbody").scrollTop = 0;
+  }
+  function close() { var d = $("dlg"); if (d.open) d.close(); }
+  $("dlg").addEventListener("close", function () { cur = null; history.replaceState(null, "", location.pathname); });
+  $("dlg").addEventListener("click", function (e) { if (e.target === $("dlg")) close(); });
+  $("dClose").addEventListener("click", close);
+  $("dShare").addEventListener("click", function () {
+    var u = location.origin + "/?id=" + (cur ? cur.id : "");
+    var done = function () { toast("リンクをコピーしました"); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(done, function () { prompt("リンク", u); });
+    else prompt("リンク", u);
+  });
+  var tt;
+  function toast(m) { var t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(function () { t.classList.remove("show"); }, 1800); }
+  CATS.forEach(function (c) {
+    var b = el("button", c[0] === cat ? "on" : "", c[1]); b.type = "button";
+    b.addEventListener("click", function () { cat = c[0]; [].forEach.call($("cats").children, function (x) { x.classList.toggle("on", x === b); }); render(); });
+    $("cats").appendChild(b);
+  });
+  $("q").addEventListener("input", function () { q = this.value; render(); });
+  fetch("/api/downloads", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+    items = j && j.ok && Array.isArray(j.items) ? j.items : [];
+    render();
+    var id = new URLSearchParams(location.search).get("id");
+    if (id) { var it = items.filter(function (x) { return x.id === id; })[0]; if (it) open(it, true); }
+  }).catch(function () { $("empty").hidden = false; $("empty").textContent = "読みこめませんでした。時間をおいて、もう一度ひらいてください。"; });
+})();
+</script>
+</body>
+</html>

@@ -16,6 +16,7 @@ import { chatMethods, CHAT_TAG } from "./chat.js";
 import { loadNews, publicNews, newsOp } from "./news.js";
 import { shopOp } from "./shop.js";
 import { loadWorks, publicWorks, worksOp, loadWorkImage } from "./works.js";
+import { loadDownloads, publicDownloads, downloadsOp, loadDownloadImage, putChunk, openFile } from "./downloads.js";
 
 export const DEAD_ROOM = 31;
 const MAX_ROOM = 30;
@@ -201,6 +202,28 @@ export class GuildRoom {
       try { body = await request.json(); } catch (e) { body = {}; }
       const r = await worksOp(this.storage, body);
       return json(r, r.ok ? 200 : 400);
+    }
+    // ダウンロード配布（"__config__" の部屋だけが使う。中身は src/downloads.js）
+    if (url.pathname === "/dl/list") return json({ ok: true, items: publicDownloads(await loadDownloads(this.storage)) });
+    if (url.pathname === "/dl/img") {
+      const img = await loadDownloadImage(this.storage, url.searchParams.get("id"));
+      if (!img) return new Response("Not Found", { status: 404 });
+      return new Response(img.data, { headers: { "Content-Type": img.type } });
+    }
+    if (url.pathname === "/dl/op" && request.method === "POST") {
+      let body = {};
+      try { body = await request.json(); } catch (e) { body = {}; }
+      const r = await downloadsOp(this.storage, body);
+      return json(r, r.ok ? 200 : 400);
+    }
+    if (url.pathname === "/dl/chunk" && request.method === "POST") {
+      const r = await putChunk(this.storage, url.searchParams.get("id"), url.searchParams.get("u"), url.searchParams.get("i"), await request.arrayBuffer());
+      return json(r, r.ok ? 200 : 400);
+    }
+    if (url.pathname === "/dl/file") {
+      const f = await openFile(this.storage, url.searchParams.get("id"));
+      if (!f) return new Response("Not Found", { status: 404 });
+      return new Response(f.stream, { headers: { "Content-Type": f.file.type, "Content-Length": String(f.file.size), "X-File-Name": encodeURIComponent(f.file.name) } });
     }
     if (!url.pathname.startsWith("/dir/")) await this.useEnv();
     switch (url.pathname) {

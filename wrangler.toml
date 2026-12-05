@@ -46,6 +46,8 @@ SITE_URL = "https://tool.m-ayosaba.com"
 #   ※ どのアドレスも、Cloudflare の「設定」→「ドメインとルート」→「カスタムドメイン」で、この Worker に追加してください
 HOME_HOST = "m-ayosaba.com"
 KAMEN_HOST = "kamen.m-ayosaba.com"
+# ダウンロード配布（public/_dl/）。投稿は /setup/ の「ダウンロード配布」から。カスタムドメインに download.m-ayosaba.com を追加してください
+DL_HOST = "download.m-ayosaba.com"
 # まよ鯖のホームに出す人数を読む Discord の招待コード（discord.gg/〜 の 〜）。"" にすると、ページに書いた人数のまま
 HOME_DISCORD_INVITE = "rnNZg3bsq3"
 # リレー（中継サーバー）のアドレス。ふつうはサイトの /setup/ で入れるので、ここは書かなくてOK。

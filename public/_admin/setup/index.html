@@ -336,6 +336,9 @@ ul.worklist .wt { font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
 ul.worklist .ws { color: var(--sub); font-size: 13px; overflow-wrap: anywhere; }
 ul.worklist .empty { grid-column: 1 / 3; color: var(--sub); text-align: center; font-size: 13.5px; }
 .nbadge.cat { background: var(--s2); color: var(--text); }
+/* ---- ダウンロード配布（管理者） ---- */
+.dl-prog { height: 8px; border-radius: 99px; background: var(--s2); overflow: hidden; }
+.dl-prog > div { height: 100%; width: 0; background: var(--blue); transition: width .2s; }
 ul.worklist .nl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 2px; }
 ul.worklist .nl-meta { color: var(--sub); font-size: 12px; margin-top: 2px; }
 ul.worklist .nl-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -632,6 +635,65 @@ ul.newslist .empty { color: var(--sub); text-align: center; font-size: 13.5px; }
       <h3 class="nl-h">載せた作品 <span class="chip" id="wfCountAll"></span> <button class="link" id="wfReload" type="button">↻ 読みこみ直す</button></h3>
       <ul class="worklist" id="workList"><li><span class="empty">読みこんでいます…</span></li></ul>
       <p class="small-note">60 個まで。反映まで 15 秒ほど。</p>
+    </div>
+  </section>
+
+  <!-- ダウンロード配布（download.m-ayosaba.com に出す） -->
+  <section class="card" id="dlCard" aria-labelledby="tdl">
+    <h2 class="step" id="tdl"><span class="num">📦</span><span>ダウンロード配布</span></h2>
+    <div class="indent">
+      <p class="nf-lead"><a href="https://download.m-ayosaba.com/" target="_blank" rel="noopener">download.m-ayosaba.com</a> に出ます（ファイルが入っていて公開のものだけ）。</p>
+      <form id="dlForm" class="nf-grid" autocomplete="off" novalidate>
+        <p class="nf-editing" id="dfEditing" hidden></p>
+        <div class="nf-type" role="radiogroup" aria-label="種類">
+          <label><input type="radio" name="dfCat" value="addon" checked> アドオン</label>
+          <label><input type="radio" name="dfCat" value="map"> マップ</label>
+          <label><input type="radio" name="dfCat" value="texture"> テクスチャ</label>
+          <label><input type="radio" name="dfCat" value="skin"> スキン</label>
+          <label><input type="radio" name="dfCat" value="tool"> ツール</label>
+          <label><input type="radio" name="dfCat" value="other"> その他</label>
+        </div>
+        <div class="wf-two">
+          <input class="field" id="dfTitle" type="text" maxlength="60" placeholder="名前" aria-label="名前">
+          <input class="field" id="dfVersion" type="text" maxlength="30" placeholder="バージョン（例: v1.2）" aria-label="バージョン">
+        </div>
+        <div class="wf-two">
+          <input class="field" id="dfSummary" type="text" maxlength="120" placeholder="ひとこと" aria-label="ひとこと">
+          <input class="field" id="dfMc" type="text" maxlength="30" placeholder="対応（例: 1.21 以上）" aria-label="対応バージョン">
+        </div>
+        <textarea class="field" id="dfBody" rows="5" placeholder="説明（https:// の URL はリンクになります）" aria-label="説明"></textarea>
+        <div class="nf-count" id="dfCount">0 / 3000</div>
+        <p class="wf-label">サムネ（横長 16:9 がおすすめ）</p>
+        <div class="wf-img">
+          <img id="dfImgPrev" alt="" hidden>
+          <div class="wf-imgbtns">
+            <input type="file" id="dfImgFile" accept="image/png,image/jpeg,image/webp,image/gif">
+            <button class="link" id="dfImgDel" type="button" hidden>サムネを消す</button>
+            <span class="sub-hint" id="dfImgInfo">サムネなし</span>
+          </div>
+        </div>
+        <p class="wf-label">配布するファイル（.mcaddon・.mcpack・.mcworld・.mctemplate・.zip など。90MB まで）</p>
+        <div class="wf-img">
+          <div class="wf-imgbtns">
+            <input type="file" id="dfFile" accept=".mcaddon,.mcpack,.mcworld,.mctemplate,.zip,.7z,.png,.jpg,.jpeg,.webp,.pdf,.txt">
+            <span class="sub-hint" id="dfFileInfo">まだファイルがありません</span>
+          </div>
+        </div>
+        <div class="dl-prog" id="dfProg" hidden><div id="dfProgBar"></div></div>
+        <div class="nf-checks">
+          <label><input type="checkbox" id="dfPinned"> おすすめ（上に出す）</label>
+          <label><input type="checkbox" id="dfDraft"> 下書き（まだ出さない）</label>
+          <label id="dfBumpRow" hidden><input type="checkbox" id="dfBump"> 新着として出しなおす</label>
+        </div>
+        <div class="actions" style="margin-top:4px">
+          <button class="btn btn-green" id="dfSave" type="submit" style="width:auto;padding:11px 26px;font-size:16px">投稿する</button>
+          <button class="btn btn-sub" id="dfCancel" type="button" hidden>編集をやめる</button>
+        </div>
+        <ul class="result" id="dfResult"></ul>
+      </form>
+      <h3 class="nl-h">投稿したもの <span class="chip" id="dfCountAll"></span> <button class="link" id="dfReload" type="button">↻ 読みこみ直す</button></h3>
+      <ul class="worklist" id="dlList"><li><span class="empty">読みこんでいます…</span></li></ul>
+      <p class="small-note">100 個まで。反映まで 15 秒ほど。サイトをひらくには、Cloudflare の Worker の「ドメインとルート」→「カスタムドメイン」に download.m-ayosaba.com を追加してください。</p>
     </div>
   </section>
 
@@ -1550,6 +1612,171 @@ $("wfImgDel").addEventListener("click", () => {
 $("wfReload").addEventListener("click", () => worksCall("list").then(r => { if (!r.ok) wfLine("ng", r.error || "読みこめませんでした。"); }).catch(() => wfLine("ng", "つながりませんでした。")));
 wfLinksRender([]); wfSync();
 worksCall("list").catch(() => { $("workList").innerHTML = '<li><span class="empty">読みこめませんでした。↻ を押してください。</span></li>'; });
+
+// ---- ダウンロード配布（download.m-ayosaba.com） ----
+const DL_SITE = "https://download.m-ayosaba.com/";
+const DCAT = { addon: "アドオン", map: "マップ", texture: "テクスチャ", skin: "スキン", tool: "ツール", other: "その他" };
+const DF = { items: [], editing: "", busy: false, image: "", removeImage: false, curImg: "", file: null };
+function dfCat() { const r = document.querySelector('input[name="dfCat"]:checked'); return r ? r.value : "addon"; }
+function dfLine(kind, text) { const li = document.createElement("li"); li.className = kind; li.textContent = text; $("dfResult").appendChild(li); }
+function dfSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+function dfImgShow(url, info) {
+  $("dfImgPrev").hidden = !url; if (url) $("dfImgPrev").src = url; else $("dfImgPrev").removeAttribute("src");
+  $("dfImgDel").hidden = !url;
+  $("dfImgInfo").textContent = info || (url ? "" : "サムネなし");
+}
+function dfFileShow() {
+  const cur = DF.editing && DF.items.find(x => x.id === DF.editing);
+  $("dfFileInfo").textContent = DF.file ? `${DF.file.name}（${dfSize(DF.file.size)}・保存すると送ります）` : cur && cur.file ? `いまのファイル: ${cur.file.name}（${dfSize(cur.file.size)}）` : "まだファイルがありません";
+}
+function dfSync() { const len = [...$("dfBody").value].length; $("dfCount").textContent = `${len} / 3000`; $("dfCount").classList.toggle("over", len > 3000); }
+function dfProg(p) { $("dfProg").hidden = p == null; $("dfProgBar").style.width = (p || 0) + "%"; }
+function dfReset() {
+  DF.editing = ""; DF.image = ""; DF.removeImage = false; DF.curImg = ""; DF.file = null;
+  $("dlForm").reset(); dfImgShow(""); dfFileShow(); dfProg(null);
+  $("dfEditing").hidden = true; $("dfCancel").hidden = true; $("dfBumpRow").hidden = true;
+  $("dfSave").textContent = "投稿する";
+  dfSync(); renderDl();
+}
+function dfEdit(d) {
+  DF.editing = d.id; DF.image = ""; DF.removeImage = false; DF.curImg = d.imgUrl || ""; DF.file = null;
+  for (const r of document.querySelectorAll('input[name="dfCat"]')) r.checked = r.value === d.cat;
+  $("dfTitle").value = d.title; $("dfVersion").value = d.version || ""; $("dfSummary").value = d.summary || ""; $("dfMc").value = d.mc || ""; $("dfBody").value = d.body || "";
+  $("dfPinned").checked = !!d.pinned; $("dfDraft").checked = !d.published; $("dfBump").checked = false;
+  $("dfImgFile").value = ""; $("dfFile").value = "";
+  dfImgShow(DF.curImg ? ".." + DF.curImg : "", DF.curImg ? "いまのサムネ" : "");
+  dfFileShow(); dfProg(null);
+  $("dfEditing").textContent = `「${d.title}」を編集しています（ファイルをえらぶと差しかえます）`;
+  $("dfEditing").hidden = false; $("dfCancel").hidden = false; $("dfBumpRow").hidden = false;
+  $("dfSave").textContent = "更新する"; $("dfResult").textContent = "";
+  dfSync(); renderDl();
+  $("dlCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+async function dlCall(action, extra = {}) {
+  const res = await fetch("../api/admin/downloads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...extra }), cache: "no-store" });
+  const j = await res.json().catch(() => ({ ok: false, error: "サーバーの返事が読めませんでした。" }));
+  if (j.ok && Array.isArray(j.items)) { DF.items = j.items; renderDl(); }
+  return j;
+}
+function renderDl() {
+  const ul = $("dlList"); ul.textContent = "";
+  const shown = DF.items.filter(d => d.published && d.file).length;
+  $("dfCountAll").textContent = DF.items.length ? `${DF.items.length} 個（サイトに出ている ${shown}）` : "";
+  if (!DF.items.length) { const li = document.createElement("li"); li.innerHTML = '<span class="empty">まだありません。</span>'; ul.appendChild(li); return; }
+  for (const d of DF.items) {
+    const li = document.createElement("li");
+    if (!d.published || !d.file) li.classList.add("draft");
+    if (d.id === DF.editing) li.classList.add("editing");
+    let th;
+    if (d.imgUrl) { th = document.createElement("img"); th.className = "wthumb"; th.src = ".." + d.imgUrl; th.alt = ""; th.loading = "lazy"; }
+    else { th = document.createElement("div"); th.className = "wthumb"; th.textContent = "📦"; }
+    const box = document.createElement("div");
+    const top = document.createElement("div"); top.className = "nl-top";
+    const badge = (cls, text) => { const b = document.createElement("span"); b.className = "nbadge " + cls; b.textContent = text; top.appendChild(b); };
+    badge("cat", DCAT[d.cat] || d.cat);
+    if (d.pinned) badge("pin", "おすすめ");
+    if (!d.published) badge("draft", "下書き");
+    if (!d.file) badge("draft", "ファイルなし");
+    if (d.version) badge("cat", d.version);
+    const t = document.createElement("div"); t.className = "wt"; t.textContent = d.title;
+    const sm = document.createElement("div"); sm.className = "ws"; sm.textContent = d.summary || "（ひとことなし）";
+    const meta = document.createElement("div"); meta.className = "nl-meta";
+    meta.textContent = (d.file ? `${d.file.name}・${dfSize(d.file.size)}・ダウンロード ${d.dl || 0} 回・` : "") + `${fmtTime(d.at)} に投稿` + (d.edited ? `・${fmtTime(d.edited)} に編集` : "");
+    const btns = document.createElement("div"); btns.className = "nl-btns";
+    const mk = (text, cls, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; if (cls) b.className = cls; b.addEventListener("click", () => dfAct(b, fn)); btns.appendChild(b); };
+    mk("✏️ 編集", "", async () => { dfEdit(d); });
+    mk(d.published ? "下書きに戻す" : "公開する", d.published ? "" : "go", () => dlCall("publish", { id: d.id, on: !d.published }));
+    mk(d.pinned ? "おすすめをはずす" : "おすすめ", "", () => dlCall("pin", { id: d.id, on: !d.pinned }));
+    if (d.published && d.file) mk("ページをひらく", "", async () => { window.open(DL_SITE + "?id=" + d.id, "_blank", "noopener"); return { ok: true }; });
+    mk("🗑 消す", "del", async () => {
+      if (!confirm(`「${d.title}」を消しますか？（サムネとファイルも消えます。もとに戻せません）`)) return { ok: true };
+      const r = await dlCall("delete", { id: d.id });
+      if (r.ok && DF.editing === d.id) dfReset();
+      return r;
+    });
+    box.append(top, t, sm, meta, btns);
+    li.append(th, box);
+    ul.appendChild(li);
+  }
+}
+async function dfAct(btn, fn) {
+  if (DF.busy) return;
+  DF.busy = true; btn.disabled = true;
+  try { const r = await fn(); if (r && !r.ok) { $("dfResult").textContent = ""; dfLine("ng", r.error || "できませんでした。"); } }
+  catch (e) { $("dfResult").textContent = ""; dfLine("ng", "つながりませんでした。もう一度ためしてください。"); }
+  DF.busy = false; btn.disabled = false;
+}
+// ファイルを 1MB ずつ送る（とちゅうで失敗した部品は 3 回までやりなおす）
+async function dfUpload(id) {
+  const f = DF.file;
+  const st = await dlCall("fileStart", { id, name: f.name, size: f.size });
+  if (!st.ok) throw new Error(st.error || "ファイルを送れませんでした。");
+  dfProg(0);
+  for (let i = 0; i < st.n; i++) {
+    const part = f.slice(i * st.chunk, Math.min(f.size, (i + 1) * st.chunk));
+    let ok = false, err = "";
+    for (let t = 0; t < 3 && !ok; t++) {
+      try {
+        const r = await fetch(`../api/admin/downloads/chunk?id=${id}&u=${st.u}&i=${i}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: part, cache: "no-store" });
+        const j = await r.json().catch(() => ({}));
+        ok = r.ok && j.ok; err = j.error || "";
+      } catch (e) { err = "つながりませんでした。"; }
+    }
+    if (!ok) throw new Error(err || "ファイルを送れませんでした。");
+    const pct = Math.round(((i + 1) / st.n) * 100);
+    dfProg(pct); $("dfSave").textContent = `ファイルを送っています… ${pct}%`;
+  }
+  const done = await dlCall("fileDone", { id, u: st.u });
+  if (!done.ok) throw new Error(done.error || "ファイルを保存できませんでした。");
+}
+async function dfSave(ev) {
+  if (ev) ev.preventDefault();
+  if (DF.busy) return;
+  $("dfResult").textContent = "";
+  const title = $("dfTitle").value.trim();
+  if (!title) { $("dfTitle").focus(); dfLine("ng", "名前を入れてください。"); return; }
+  if ([...$("dfBody").value].length > 3000) { $("dfBody").focus(); dfLine("ng", "説明は 3000 文字までです。"); return; }
+  const cur = DF.editing && DF.items.find(x => x.id === DF.editing);
+  if (!DF.file && !(cur && cur.file)) { dfLine("ng", "配布するファイルをえらんでください。"); return; }
+  if (DF.file && DF.file.size > 90 * 1024 * 1024) { dfLine("ng", "ファイルが大きすぎます（90MB まで）。"); return; }
+  const item = { cat: dfCat(), title, version: $("dfVersion").value, summary: $("dfSummary").value, mc: $("dfMc").value, body: $("dfBody").value, pinned: $("dfPinned").checked, published: !$("dfDraft").checked };
+  if (DF.editing) { item.id = DF.editing; item.bump = $("dfBump").checked; }
+  const extra = { item };
+  if (DF.image) extra.image = DF.image; else if (DF.removeImage) extra.removeImage = true;
+  DF.busy = true; $("dfSave").disabled = true; $("dfSave").textContent = DF.editing ? "更新しています…" : "投稿しています…";
+  try {
+    const r = await dlCall("save", extra);
+    if (!r.ok) dfLine("ng", r.error || "保存できませんでした。");
+    else {
+      const was = DF.editing;
+      DF.editing = r.saved;   // ファイルの送信に失敗しても、そのまま「更新する」でやりなおせるように
+      if (DF.file) await dfUpload(r.saved);
+      DF.busy = false; dfReset();
+      dfLine("ok", (was ? "更新しました。" : item.published ? "投稿しました。" : "下書きを保存しました。") + (item.published ? "ダウンロードのページに出ます（15 秒くらいかかることがあります）。" : ""));
+    }
+  } catch (e) {
+    dfProg(null);
+    dfLine("ng", (e && e.message ? e.message : "つながりませんでした。") + "（文字とサムネは保存されています。もう一度「更新する」を押すと、ファイルだけ送りなおせます）");
+    const d = DF.items.find(x => x.id === DF.editing); if (d) { $("dfEditing").textContent = `「${d.title}」を編集しています`; $("dfEditing").hidden = false; $("dfCancel").hidden = false; }
+  }
+  DF.busy = false; $("dfSave").disabled = false; $("dfSave").textContent = DF.editing ? "更新する" : "投稿する";
+}
+$("dlForm").addEventListener("submit", dfSave);
+$("dfCancel").addEventListener("click", () => { dfReset(); $("dfResult").textContent = ""; });
+$("dfBody").addEventListener("input", dfSync);
+for (const id of ["dfTitle", "dfVersion", "dfSummary", "dfMc"]) $(id).addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.isComposing) ev.preventDefault(); });
+$("dfImgFile").addEventListener("change", async () => {
+  const f = $("dfImgFile").files && $("dfImgFile").files[0];
+  if (!f) return;
+  $("dfImgInfo").textContent = "小さくしています…";
+  try { const r = await wfShrink(f); DF.image = r.data; DF.removeImage = false; dfImgShow(r.data, `${r.w}×${r.h}・${r.kb}KB（保存すると反映されます）`); }
+  catch (e) { DF.image = ""; dfImgShow(DF.curImg ? ".." + DF.curImg : "", "⚠ この画像は使えませんでした。"); }
+});
+$("dfImgDel").addEventListener("click", () => { DF.image = ""; DF.removeImage = !!DF.curImg; $("dfImgFile").value = ""; dfImgShow("", DF.removeImage ? "サムネを消します（保存すると反映されます）" : ""); });
+$("dfFile").addEventListener("change", () => { DF.file = ($("dfFile").files && $("dfFile").files[0]) || null; dfFileShow(); });
+$("dfReload").addEventListener("click", () => dlCall("list").then(r => { if (!r.ok) dfLine("ng", r.error || "読みこめませんでした。"); }).catch(() => dfLine("ng", "つながりませんでした。")));
+dfSync();
+dlCall("list").catch(() => { $("dlList").innerHTML = '<li><span class="empty">読みこめませんでした。↻ を押してください。</span></li>'; });
 
 $("tokenInput").addEventListener("keydown", ev => { if (ev.key === "Enter") setup(); });
 refresh();
