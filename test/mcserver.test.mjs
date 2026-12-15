@@ -89,7 +89,7 @@ ${mods.filter(f => f !== "index.js").map(f => `    (name = "${f}", esModule = em
                (name = "DISCORD_API", text = "http://127.0.0.1:9/api/v10"), (name = "SETUP_KEY", text = "Test-Setup-Key-0123456789abcdef"),
                (name = "SITE_URL", text = "https://tool.example.com"), (name = "HOME_HOST", text = "home.example.com"),
                (name = "KAMEN_HOST", text = "kamen.example.com"), (name = "SERVER_HOST", text = "server.example.com"),
-               (name = "SERVER_KEY", text = "${SERVER_KEY}"), (name = "STRIPE_SECRET_KEY", text = "${STRIPE_KEY}"),
+               (name = "SERVER_KEY", text = "  ${SERVER_KEY} "), (name = "STRIPE_SECRET_KEY", text = " ${STRIPE_KEY}  "),
                (name = "STRIPE_API", text = "http://127.0.0.1:${STRIPE_PORT}"), (name = "STRIPE_SYNC_MS", text = "0") ],
 );
 const a :Workerd.Worker = ( modules = [ (name = "assets.js", esModule = embed "assets.js") ], compatibilityDate = "${compatDate}" );
@@ -140,6 +140,8 @@ try {
     check(s0.ok === true && s0.live === false, "まだ何も届いていない時は live: false");
     check((await push({ status: { online: 3 } }, "")).status === 401, "合言葉なしは 401");
     check((await push({ status: { online: 3 } }, "wrong-key")).status === 401, "合言葉が違うと 401");
+    // シークレットの前後に空白が入っていても（コピーした時に入りやすい）通る
+    check((await push({ status: {} }, SERVER_KEY)).status === 200, "サイトのシークレットの前後に空白があっても、合言葉が合えば通る");
     const r = await push({
       status: { online: 7, max: 60, hub: 3, pvp: 1, mini: 0, piero: 3, queue: 2, matches: 1, pvpOpen: true, at: 1 },
       players: [["MaYo1234", "default"], ["Plus Guy", "plus"], ["BigU", "ultimate"], ["仮面 太郎", "default"]],

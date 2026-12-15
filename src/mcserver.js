@@ -57,6 +57,14 @@ export function priceFor(rank, current) {
   return r.price;
 }
 
+// シークレットは、前後の空白・改行・かぎかっこを取ってから使う（コピーして貼った時に入りやすい。合言葉と Stripe のキーに空白は無い）
+function cleanSecret(v) {
+  return String(v ?? "").replace(/[\s\u3000\u200b-\u200d\ufeff]+/g, "").replace(/^["'「『]+|["'」』]+$/g, "");
+}
+function withCleanSecrets(env) {
+  return Object.assign(Object.create(env || null), { SERVER_KEY: cleanSecret(env?.SERVER_KEY), STRIPE_SECRET_KEY: cleanSecret(env?.STRIPE_SECRET_KEY) });
+}
+
 async function sameText(a, b) {
   const enc = new TextEncoder();
   const [x, y] = await Promise.all([a, b].map(v => crypto.subtle.digest("SHA-256", enc.encode(String(v)))));
@@ -112,7 +120,8 @@ function pageOrigin(env, url) {
 // ---------------------------------------------------------------------
 //  Worker（src/index.js から呼ぶ）
 // ---------------------------------------------------------------------
-export async function handleMcApi(request, env, url, path) {
+export async function handleMcApi(request, rawEnv, url, path) {
+  const env = withCleanSecrets(rawEnv);
   // いまの人数（だれでも）
   if (path === "/api/mc/status" && request.method === "GET") {
     const s = await callRoom(env, "status");
@@ -122,9 +131,10 @@ export async function handleMcApi(request, env, url, path) {
 
   // サーバーから
   if (path === "/api/mc/push" && request.method === "POST") {
-    const key = String(env.SERVER_KEY || "");
-    const auth = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-    if (!key || !(await sameText(auth, key))) return json({ ok: false, error: "合言葉が違います" }, 401);
+    const key = env.SERVER_KEY;
+    const auth = cleanSecret((request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, ""));
+    if (!key) return json({ ok: false, error: "サイトにシークレット SERVER_KEY が入っていません" }, 401);
+    if (!(await sameText(auth, key))) return json({ ok: false, error: "合言葉が違います" }, 401);
     let body = {};
     try { body = await request.json(); } catch (e) { return json({ ok: false, error: "JSON ではありません" }, 400); }
     const r = await callRoom(env, "push", body);
