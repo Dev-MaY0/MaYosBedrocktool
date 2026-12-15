@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<!--
+  仮面部鯖（https://server.m-ayosaba.com/）… Minecraft 統合版サーバー「仮面部鯖」のページ
+  このページは Worker が server.m-ayosaba.com の「/」で返します（src/index.js の siteOfHost）。画像は /_server/img/
+  いまの人数は /api/mc/status（サーバーが 30 秒ごとに送ってくる）。ランクの購入は /api/store/〜（Stripe。src/mcserver.js）
+  ランクの値段・特典を変えたら、このページの「ランク」と src/mcserver.js の SHOP_RANKS と、サーバーの config/network.json をそろえてください
+  制作: MaYo (mayo01297)  二次配布禁止
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>仮面部鯖 | 統合版マイクラのミニゲームサーバー</title>
+<meta name="description" content="Minecraft 統合版のサーバー「仮面部鯖」。ピエロがいるサバイバル（ミニピエロ・通常ピエロ）と PvP 練習。Switch・スマホ・PC から、フレンドになるだけで参加できます。">
+<meta name="theme-color" content="#120e1c">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://server.m-ayosaba.com/">
+<link rel="icon" type="image/png" href="/_server/img/favicon.png">
+<link rel="apple-touch-icon" href="/_server/img/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="仮面部鯖">
+<meta property="og:title" content="仮面部鯖 | 統合版マイクラのミニゲームサーバー">
+<meta property="og:description" content="ピエロがいるサバイバルと PvP 練習。Switch・スマホ・PC から、フレンドになるだけで参加できます。">
+<meta property="og:url" content="https://server.m-ayosaba.com/">
+<meta property="og:image" content="https://server.m-ayosaba.com/_server/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<script>document.documentElement.className += " js";</script>
+<style>
+:root {
+  --bg: #120e1c; --card: rgba(30, 24, 46, .78); --card2: rgba(42, 33, 64, .85);
+  --c1: #9c7cff; --c2: #c9b8ff; --c3: #ff5f8f; --gold: #ffd36b; --green: #45d58e; --red: #ff6b6b;
+  --text: #f6f2ff; --sub: #cfc6e6; --muted: #9a90b5;
+  --line: rgba(190, 170, 255, .16); --line2: rgba(170, 140, 255, .5);
+  --grad: linear-gradient(135deg, #b49bff, #7d5cff 55%, #ff6fa1);
+  --shadow: 0 14px 34px rgba(0, 0, 0, .45);
+  --font: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; scroll-padding-top: 74px; background: var(--bg); }
+body { font-family: var(--font); color: var(--text); line-height: 1.75; overflow-x: hidden; -webkit-font-smoothing: antialiased; background: transparent; }
+a { color: inherit; }
+img { display: block; max-width: 100%; }
+button, input { font: inherit; color: inherit; }
+.grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+
+/* 背景：ハブの写真をぼかして、暗い紫を重ねる（iPhone でも動くように、fixed の箱に入れる） */
+.bg { position: fixed; inset: 0; z-index: -2; background: #120e1c url("/_server/img/bg.webp") center / cover no-repeat; transform: scale(1.06); }
+.bg::after { content: ""; position: absolute; inset: 0; background:
+  radial-gradient(ellipse at 50% 30%, rgba(125, 92, 255, .22), transparent 65%),
+  linear-gradient(180deg, rgba(18, 14, 28, .38) 0%, rgba(18, 14, 28, .62) 50%, rgba(18, 14, 28, .8) 100%); }
+
+/* ---------- ナビ ---------- */
+.nav { position: fixed; inset: 0 0 auto 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; padding: 0 24px; background: rgba(18, 14, 28, .6); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); transition: background .3s; }
+.nav.solid { background: rgba(18, 14, 28, .92); }
+.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 900; font-size: 1.2rem; letter-spacing: .04em; white-space: nowrap; }
+.brand img { width: 40px; height: 40px; }
+.nav-links { display: flex; gap: 20px; list-style: none; }
+.nav-links a { color: var(--sub); text-decoration: none; font-weight: 700; font-size: .92rem; position: relative; transition: color .2s; }
+.nav-links a::after { content: ""; position: absolute; left: 0; bottom: -6px; width: 0; height: 3px; border-radius: 3px; background: var(--grad); transition: width .3s; }
+.nav-links a:hover { color: #fff; }
+.nav-links a:hover::after { width: 100%; }
+.nav-links a.buy { color: #fff; background: var(--grad); padding: 5px 14px; border-radius: 999px; }
+.nav-links a.buy::after { display: none; }
+.nav-toggle { display: none; flex-direction: column; justify-content: center; gap: 5px; width: 42px; height: 42px; background: none; border: 0; cursor: pointer; padding: 9px; }
+.nav-toggle span { display: block; height: 3px; border-radius: 3px; background: var(--text); transition: transform .2s, opacity .2s; }
+
+/* ---------- 共通 ---------- */
+.section { padding: 86px 20px; }
+.wrap { max-width: 1080px; margin: 0 auto; }
+.title { text-align: center; font-size: clamp(1.6rem, 4vw, 2.3rem); font-weight: 900; letter-spacing: .04em; margin-bottom: 8px; }
+.lead { text-align: center; color: var(--sub); margin: 0 auto 36px; max-width: 680px; }
+.box { background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 13px 26px; border-radius: 999px; font-weight: 800; text-decoration: none; border: 0; cursor: pointer; transition: transform .15s, box-shadow .2s, opacity .2s; }
+.btn:hover { transform: translateY(-2px); }
+.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.btn.main { background: var(--grad); color: #fff; box-shadow: 0 10px 26px rgba(125, 92, 255, .45); }
+.btn.dark { background: rgba(255, 255, 255, .08); border: 1px solid var(--line2); color: #fff; }
+.btn.discord { background: #5865f2; color: #fff; box-shadow: 0 10px 26px rgba(88, 101, 242, .45); }
+.btn img { width: 24px; height: 24px; }
+.note { color: var(--muted); font-size: .88rem; }
+.tag { display: inline-block; font-size: .78rem; font-weight: 800; padding: 2px 10px; border-radius: 999px; background: rgba(156, 124, 255, .18); color: var(--c2); border: 1px solid var(--line2); }
+.js .fade { opacity: 0; transform: translateY(18px); transition: opacity .6s, transform .6s; }
+.js .fade.in { opacity: 1; transform: none; }
+
+/* ---------- ヒーロー ---------- */
+.hero { min-height: 100vh; min-height: 100svh; display: flex; align-items: center; justify-content: center; text-align: center; padding: 96px 20px 60px; }
+.hero-logo { width: min(300px, 62vw); margin: 0 auto 6px; filter: drop-shadow(0 0 30px rgba(156, 124, 255, .45)) drop-shadow(0 18px 40px rgba(0, 0, 0, .6)); animation: float 6s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-10px); } }
+.hero h1 { font-size: clamp(2.3rem, 8vw, 4rem); font-weight: 900; letter-spacing: .08em; line-height: 1.2; text-shadow: 0 6px 30px rgba(0, 0, 0, .6); }
+.hero .sub { color: var(--sub); font-size: clamp(1rem, 2.6vw, 1.2rem); margin: 10px 0 22px; font-weight: 700; }
+.live { display: inline-flex; align-items: center; gap: 10px; padding: 8px 18px; border-radius: 999px; background: rgba(0, 0, 0, .35); border: 1px solid var(--line); font-weight: 800; margin-bottom: 26px; }
+.dot { width: 11px; height: 11px; border-radius: 50%; background: var(--muted); }
+.dot.on { background: var(--green); box-shadow: 0 0 0 0 rgba(69, 213, 142, .7); animation: pulse 2s infinite; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 10px rgba(69, 213, 142, 0); } 100% { box-shadow: 0 0 0 0 rgba(69, 213, 142, 0); } }
+.hero-btns { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.platforms { margin-top: 26px; color: var(--muted); font-size: .9rem; font-weight: 700; }
+
+/* ---------- 人数 ---------- */
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+.stat { padding: 20px 12px; text-align: center; }
+.stat .n { font-size: 2.3rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat .l { color: var(--sub); font-weight: 700; font-size: .9rem; margin-top: 4px; }
+.stat.total { background: linear-gradient(135deg, rgba(125, 92, 255, .45), rgba(255, 111, 161, .3)); border-color: var(--line2); }
+.stat-note { text-align: center; margin-top: 14px; }
+
+/* ---------- 参加方法 ---------- */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: step; }
+.step { padding: 26px 22px 22px; position: relative; }
+.step::before { counter-increment: step; content: counter(step); position: absolute; top: -16px; left: 20px; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; background: var(--grad); box-shadow: 0 6px 16px rgba(125, 92, 255, .5); }
+.step h3 { font-size: 1.1rem; margin: 6px 0 6px; }
+.step p { color: var(--sub); font-size: .95rem; }
+.gt { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 8px 8px 14px; border-radius: 12px; background: rgba(0, 0, 0, .35); border: 1px dashed var(--line2); }
+.gt code { flex: 1; font-size: 1.15rem; font-weight: 900; letter-spacing: .04em; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+.copy { padding: 6px 14px; border-radius: 9px; border: 0; background: var(--c1); color: #fff; font-weight: 800; cursor: pointer; font-size: .85rem; }
+.join-extra { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px; }
+.join-extra .box { padding: 18px 22px; }
+.join-extra h3 { font-size: 1rem; margin-bottom: 4px; }
+.join-extra p { color: var(--sub); font-size: .93rem; }
+
+/* ---------- ゲーム ---------- */
+.shot { overflow: hidden; margin-bottom: 22px; position: relative; }
+.shot img { width: 100%; aspect-ratio: 1902 / 833; object-fit: cover; }
+.shot figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 20px 14px; font-weight: 800; background: linear-gradient(transparent, rgba(0, 0, 0, .75)); }
+.games { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.game { padding: 24px 22px; display: flex; flex-direction: column; gap: 8px; }
+.game .ico { font-size: 2.2rem; line-height: 1; }
+.game h3 { font-size: 1.2rem; }
+.game p, .game li { color: var(--sub); font-size: .95rem; }
+.game ul { list-style: none; display: grid; gap: 4px; }
+.game li::before { content: "▸ "; color: var(--c1); }
+.game .need { margin-top: auto; padding-top: 8px; font-weight: 800; color: var(--gold); font-size: .92rem; }
+
+/* ---------- ランク ---------- */
+.ranks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; align-items: stretch; }
+.rank { padding: 26px 20px 22px; display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden; }
+.rank .badge { font-size: 2.6rem; font-weight: 900; line-height: 1; letter-spacing: .02em; }
+.rank h3 { font-size: 1.1rem; }
+.rank ul { list-style: none; display: grid; gap: 6px; font-size: .93rem; color: var(--sub); }
+.rank li { padding-left: 1.3em; position: relative; }
+.rank li::before { content: "✔"; position: absolute; left: 0; color: var(--green); font-weight: 900; }
+.rank .price { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); font-weight: 900; font-size: 1.35rem; }
+.rank .price small { display: block; font-size: .8rem; color: var(--muted); font-weight: 700; }
+.rank.plus .badge { color: #5dff9b; text-shadow: 0 0 22px rgba(93, 255, 155, .45); }
+.rank.u .badge { color: #c98bff; text-shadow: 0 0 22px rgba(201, 139, 255, .5); }
+.rank.yt .badge { color: #ff5a5a; text-shadow: 0 0 22px rgba(255, 90, 90, .45); }
+.rank.op .badge { color: #ffcf4a; text-shadow: 0 0 22px rgba(255, 207, 74, .45); }
+.rank.u { border-color: var(--line2); box-shadow: var(--shadow), 0 0 0 1px rgba(170, 140, 255, .35), 0 0 40px rgba(125, 92, 255, .25); }
+.rank .ribbon { position: absolute; top: 14px; right: -34px; transform: rotate(35deg); background: var(--grad); color: #fff; font-size: .72rem; font-weight: 900; padding: 3px 40px; }
+.evolve { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; margin: 22px auto 0; padding: 14px 20px; max-width: 760px; text-align: center; font-weight: 800; }
+.evolve .arrow { font-size: 1.4rem; color: var(--c1); }
+.rank-notes { margin: 16px auto 0; max-width: 760px; display: grid; gap: 4px; }
+
+/* ---------- 購入 ---------- */
+.store { max-width: 760px; margin: 40px auto 0; padding: 28px 26px; }
+.store h3 { font-size: 1.3rem; margin-bottom: 4px; }
+.field { display: flex; gap: 10px; margin: 14px 0 6px; flex-wrap: wrap; }
+.field input { flex: 1; min-width: 200px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line2); background: rgba(0, 0, 0, .35); font-size: 1.05rem; outline: none; }
+.field input:focus { border-color: var(--c1); box-shadow: 0 0 0 3px rgba(156, 124, 255, .3); }
+.who { margin: 14px 0 4px; padding: 12px 16px; border-radius: 12px; background: rgba(0, 0, 0, .3); font-weight: 700; }
+.buy-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.buy-btn { padding: 14px 10px; border-radius: 14px; border: 1px solid var(--line2); background: rgba(156, 124, 255, .14); cursor: pointer; font-weight: 900; font-size: 1.05rem; transition: transform .15s, background .2s; }
+.buy-btn small { display: block; font-size: .8rem; font-weight: 700; color: var(--sub); }
+.buy-btn:hover:not(:disabled) { transform: translateY(-2px); background: rgba(156, 124, 255, .3); }
+.buy-btn:disabled { opacity: .4; cursor: not-allowed; }
+.agree { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; font-size: .92rem; color: var(--sub); cursor: pointer; }
+.agree input { margin-top: 5px; width: 18px; height: 18px; accent-color: var(--c1); flex: none; }
+.msg { margin-top: 12px; padding: 10px 14px; border-radius: 10px; font-weight: 700; font-size: .93rem; }
+.msg.err { background: rgba(255, 107, 107, .14); color: #ffb3b3; border: 1px solid rgba(255, 107, 107, .4); }
+.msg.ok { background: rgba(69, 213, 142, .13); color: #a8f3cb; border: 1px solid rgba(69, 213, 142, .4); }
+.msg.info { background: rgba(156, 124, 255, .13); color: var(--c2); border: 1px solid var(--line2); }
+.paid { max-width: 760px; margin: 0 auto 26px; padding: 22px 24px; text-align: center; border-color: rgba(69, 213, 142, .5); }
+.paid h3 { font-size: 1.3rem; }
+.store-steps { margin-top: 18px; padding-left: 1.3em; color: var(--sub); font-size: .9rem; display: grid; gap: 2px; }
+
+/* ---------- アクセサリー ---------- */
+.cos { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; align-items: stretch; }
+.cos-main { padding: 22px; display: flex; flex-direction: column; align-items: center; text-align: center; background: radial-gradient(circle at 50% 40%, rgba(156, 124, 255, .28), var(--card) 65%); }
+.cos-main img { width: min(360px, 100%); }
+.cos-list { display: grid; gap: 14px; }
+.cos-item { display: flex; gap: 16px; align-items: center; padding: 14px 18px; }
+.cos-item img { width: 104px; height: 104px; flex: none; border-radius: 14px; background: radial-gradient(circle, rgba(156, 124, 255, .3), transparent 70%); }
+.cos-item h3 { font-size: 1.08rem; }
+.cos-item p { color: var(--sub); font-size: .92rem; }
+.how { margin-top: 18px; padding: 16px 20px; color: var(--sub); font-size: .94rem; }
+.how b { color: var(--text); }
+
+/* ---------- 運営 ---------- */
+.staff { display: grid; grid-template-columns: repeat(2, minmax(0, 340px)); justify-content: center; gap: 22px; }
+.member { padding: 28px 22px; text-align: center; }
+.member .av { width: 132px; height: 132px; margin: 0 auto 14px; border-radius: 50%; padding: 4px; background: var(--grad); }
+.member .av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #222; }
+.member h3 { font-size: 1.35rem; }
+.member .aka { color: var(--muted); font-size: .88rem; font-weight: 700; }
+.member .role { display: inline-block; margin: 8px 0 10px; }
+.member ul { list-style: none; color: var(--sub); font-size: .93rem; display: grid; gap: 2px; }
+
+/* ---------- ルール ---------- */
+.rules { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.rules .box { padding: 22px 24px; }
+.rules h3 { font-size: 1.12rem; margin-bottom: 10px; }
+.rules ol, .rules ul { padding-left: 1.3em; color: var(--sub); display: grid; gap: 6px; font-size: .94rem; }
+.ban li::marker { color: var(--red); }
+.terms { margin-top: 18px; padding: 22px 24px; }
+.terms h3 { font-size: 1.12rem; margin-bottom: 10px; }
+.terms ol { padding-left: 1.4em; color: var(--sub); display: grid; gap: 6px; font-size: .92rem; }
+details.law { margin-top: 18px; padding: 16px 22px; }
+details.law summary { cursor: pointer; font-weight: 800; }
+.law table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: .9rem; }
+.law th, .law td { text-align: left; vertical-align: top; padding: 9px 8px; border-top: 1px solid var(--line); }
+.law th { width: 34%; color: var(--sub); font-weight: 700; }
+
+/* ---------- Discord ---------- */
+.cta { text-align: center; padding: 44px 24px; background: linear-gradient(135deg, rgba(88, 101, 242, .35), rgba(125, 92, 255, .3)); border-color: rgba(88, 101, 242, .55); }
+.cta h2 { font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 900; margin-bottom: 6px; }
+.cta p { color: var(--sub); margin-bottom: 22px; }
+
+/* ---------- フッター ---------- */
+footer { padding: 40px 20px 50px; text-align: center; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); background: rgba(10, 8, 16, .7); }
+footer .links { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; margin-bottom: 12px; }
+footer a { color: var(--sub); text-decoration: none; font-weight: 700; }
+footer a:hover { color: #fff; }
+.toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 30px); opacity: 0; padding: 10px 20px; border-radius: 999px; background: #2a2140; border: 1px solid var(--line2); font-weight: 800; transition: opacity .25s, transform .25s; z-index: 80; pointer-events: none; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- スマホ ---------- */
+@media (max-width: 960px) {
+  .nav-toggle { display: flex; }
+  .nav-links { position: fixed; top: 64px; left: 0; right: 0; flex-direction: column; gap: 0; background: rgba(18, 14, 28, .97); border-bottom: 1px solid var(--line); max-height: 0; overflow: hidden; transition: max-height .3s; }
+  .nav-links.open { max-height: 80vh; }
+  .nav-links li a { display: block; padding: 13px 24px; }
+  .nav-links a::after { display: none; }
+  .nav-links a.buy { margin: 8px 24px 14px; text-align: center; }
+  .nav-toggle.open span:nth-child(1) { transform: translateY(8px) rotate(45deg); }
+  .nav-toggle.open span:nth-child(2) { opacity: 0; }
+  .nav-toggle.open span:nth-child(3) { transform: translateY(-8px) rotate(-45deg); }
+  .ranks { grid-template-columns: repeat(2, 1fr); }
+  .stats { grid-template-columns: repeat(3, 1fr); }
+  .stat.total { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .section { padding: 64px 16px; }
+  .steps, .games, .join-extra, .rules, .cos { grid-template-columns: 1fr; }
+  .steps { gap: 28px; }
+  .staff { grid-template-columns: 1fr; }
+  .buy-btns { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .stat .n { font-size: 1.9rem; }
+}
+@media (max-width: 460px) {
+  .ranks { grid-template-columns: 1fr; }
+  .cos-item img { width: 80px; height: 80px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .hero-logo, .dot.on { animation: none; }
+  .js .fade { opacity: 1; transform: none; transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+
+<nav class="nav" id="nav">
+  <a class="brand" href="#top"><img src="/_server/img/logo-192.webp" alt="" width="40" height="40">仮面部鯖</a>
+  <button class="nav-toggle" id="navToggle" type="button" aria-label="メニュー" aria-expanded="false" aria-controls="navLinks"><span></span><span></span><span></span></button>
+  <ul class="nav-links" id="navLinks">
+    <li><a href="#status">人数</a></li>
+    <li><a href="#join">参加方法</a></li>
+    <li><a href="#games">ゲーム</a></li>
+    <li><a href="#ranks">ランク</a></li>
+    <li><a href="#cosmetics">アクセサリー</a></li>
+    <li><a href="#staff">運営</a></li>
+    <li><a href="#rules">ルール</a></li>
+    <li><a class="buy" href="#store">ランクを買う</a></li>
+  </ul>
+</nav>
+
+<main id="top">
+  <!-- ヒーロー -->
+  <header class="hero">
+    <div>
+      <img class="hero-logo" src="/_server/img/logo.webp" alt="仮面部のロゴ" width="300" height="300">
+      <h1>仮面部鯖</h1>
+      <p class="sub">統合版マイクラの <span class="grad">ピエロがいるサバイバル</span> と PvP のサーバー</p>
+      <div class="live" aria-live="polite"><span class="dot" id="heroDot"></span><span id="heroLive">人数を読み込み中…</span></div>
+      <div class="hero-btns">
+        <a class="btn main" href="#join">🎮 参加方法を見る</a>
+        <a class="btn discord" href="https://discord.com/invite/2MQgrPfKHC" target="_blank" rel="noopener"><img src="/_server/img/discord-white.png" alt="" width="24" height="24">Discord</a>
+      </div>
+      <p class="platforms">Switch・スマホ・PC・Xbox・PlayStation から参加できます</p>
+    </div>
+  </header>
+
+  <!-- いまの人数 -->
+  <section class="section" id="status">
+    <div class="wrap">
+      <h2 class="title fade">いまの人数</h2>
+      <p class="lead fade">サーバーから 30 秒ごとに届く、いまの人数です</p>
+      <div class="stats fade">
+        <div class="stat box total"><div class="n" data-st="online">-</div><div class="l">プレイ中</div></div>
+        <div class="stat box"><div class="n" data-st="hub">-</div><div class="l">ハブ</div></div>
+        <div class="stat box"><div class="n" data-st="mini">-</div><div class="l">ミニピエロ</div></div>
+        <div class="stat box"><div class="n" data-st="piero">-</div><div class="l">通常ピエロ</div></div>
+        <div class="stat box"><div class="n" data-st="pvp">-</div><div class="l">PvP 練習</div></div>
+      </div>
+      <p class="stat-note note fade" id="statNote">読み込み中…</p>
+    </div>
+  </section>
+
+  <!-- 参加方法 -->
+  <section class="section" id="join">
+    <div class="wrap">
+      <h2 class="title fade">参加方法</h2>
+      <p class="lead fade">アドレスの入力は要りません。サーバーのアカウントとフレンドになるだけ！</p>
+      <div class="steps">
+        <div class="step box fade">
+          <h3>フレンド申請を送る</h3>
+          <p>マイクラの「プレイ」→「フレンド」タブ →「フレンドを追加」から、下のゲーマータグにフレンド申請を送ります。<b>自動で承認</b>されます。</p>
+          <div class="gt"><code id="gtText">MaYoSaBaK</code><button class="copy" type="button" id="copyGt">コピー</button></div>
+        </div>
+        <div class="step box fade">
+          <h3>フレンドタブから参加</h3>
+          <p>少し待つと「フレンド」タブの <b>参加可能なフレンドのワールド</b> に、仮面部鯖が出てきます。押して参加します。</p>
+        </div>
+        <div class="step box fade">
+          <h3>「信頼して参加」を押す</h3>
+          <p>サーバーのリソースパック（見た目）を読み込む確認が出たら、<b>信頼して参加</b> を押せば入れます。</p>
+        </div>
+      </div>
+      <div class="join-extra">
+        <div class="box fade"><h3>🎮 Switch でも遊べる</h3><p>Switch・スマホ・PC・Xbox・PlayStation、どれでも同じやり方で参加できます（Microsoft アカウントでのサインインが必要です）。</p></div>
+        <div class="box fade"><h3>📩 意見・違反・バグの報告</h3><p>意見、ルール違反をしている人、バグを見つけたら、<b>MaYo の DM</b> に送ってください（Discord サーバーからどうぞ）。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ゲーム -->
+  <section class="section" id="games">
+    <div class="wrap">
+      <h2 class="title fade">ゲーム</h2>
+      <p class="lead fade">ハブ（ロビー）のコンパスから、遊びたいゲームを選べます</p>
+      <figure class="shot box fade"><img src="/_server/img/hub.webp" alt="仮面部鯖のハブ（ロビー）" width="1600" height="701" loading="lazy"><figcaption>🎪 ハブ（ロビー）… ここから各ゲームへ</figcaption></figure>
+      <div class="games">
+        <div class="game box fade">
+          <div class="ico" aria-hidden="true">🤡</div>
+          <h3>ミニピエロ</h3>
+          <p>ピエロがいるサバイバルを、少ない人数でサクッと。気軽に遊べるミニ版です。</p>
+          <p class="need">👥 3 人以上でマッチング</p>
+        </div>
+        <div class="game box fade">
+          <div class="ico" aria-hidden="true">🎪</div>
+          <h3>通常ピエロ</h3>
+          <p>ピエロがいるサバイバルの本番。試合ごとにオーバーワールドがリセットされるので、毎回ちがう世界で遊べます。</p>
+          <p class="need">👥 7 人以上でマッチング</p>
+        </div>
+        <div class="game box fade">
+          <div class="ico" aria-hidden="true">⚔️</div>
+          <h3>PvP 練習</h3>
+          <ul>
+            <li>Bot Duel <span class="tag">未完成</span></li>
+            <li>FFA（みんなで戦う）</li>
+            <li>Duel（1 対 1）</li>
+            <li>エイム練習</li>
+          </ul>
+          <p class="need">⏱ いつでも 1 人から</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ランク -->
+  <section class="section" id="ranks">
+    <div class="wrap">
+      <h2 class="title fade">ランク</h2>
+      <p class="lead fade">ランクがあると、フレンドだけの試合やハブのアクセサリー・ペットが使えます。<br><span class="note">※ ランクの内容・値段は変わることがあります</span></p>
+      <div class="ranks">
+        <div class="rank plus box fade">
+          <div class="badge">＋</div>
+          <h3>＋ランク</h3>
+          <ul>
+            <li>カスタム鯖（サーバーの中のフレンドとだけ遊べる試合）を <b>1 日 1 回</b></li>
+          </ul>
+          <div class="price">100 円</div>
+        </div>
+        <div class="rank u box fade">
+          <span class="ribbon">おすすめ</span>
+          <div class="badge">U</div>
+          <h3>U ランク</h3>
+          <ul>
+            <li>カスタム鯖を <b>1 日 5 回</b></li>
+            <li>ハブで <b>アクセサリー</b>（1 つ）</li>
+            <li>ハブで <b>ペット</b></li>
+          </ul>
+          <div class="price">500 円<small>または Discord サーバーのブースト 1 回</small></div>
+        </div>
+        <div class="rank yt box fade">
+          <div class="badge">YT</div>
+          <h3>YT ランク</h3>
+          <ul>
+            <li>ピエロの試合に <b>最優先で参加</b></li>
+            <li>ハブで <b>アクセサリー無制限</b>（全部の場所に）</li>
+            <li>U ランクの特典もぜんぶ</li>
+            <li>ちやほやされる権利</li>
+          </ul>
+          <div class="price">申請制<small>YouTube などで活動している人向け</small></div>
+        </div>
+        <div class="rank op box fade">
+          <div class="badge">OP</div>
+          <h3>OP</h3>
+          <ul>
+            <li>クリエイティブ</li>
+            <li>OP（管理者の権限）</li>
+          </ul>
+          <div class="price">入手不可<small>運営だけのランクです</small></div>
+        </div>
+      </div>
+      <div class="evolve box fade"><span>＋ランク</span><span class="arrow" aria-hidden="true">➡</span><span>U ランクへ進化！</span><span class="note">（＋ランクの人は、差額の 400 円で U ランクにできます）</span></div>
+      <div class="rank-notes fade">
+        <p class="note">・<b>YT ランク</b>は Discord サーバーから申請してください。申請しても必ずもらえるわけではなく、すぐには付かないこともあります。</p>
+        <p class="note">・<b>ブーストで U ランク</b>をもらう時は、ブーストしたあと Discord サーバーで MaYo に知らせてください（手で付けます）。</p>
+        <p class="note">・ランクはゲーマータグ（アカウント）ごとです。ほかのアカウントには移せません。</p>
+      </div>
+
+      <!-- 支払いが終わった -->
+      <div class="paid box" id="paidBox" hidden aria-live="polite">
+        <h3 id="paidTitle">確認しています…</h3>
+        <p class="note" id="paidText"></p>
+      </div>
+
+      <!-- 購入 -->
+      <div class="store box fade" id="store">
+        <h3>🛒 ランクを買う</h3>
+        <p class="note">サーバーに一度入ったことのあるゲーマータグを入れてください。支払いのあと、自動でサーバーのランクが付きます。</p>
+        <div class="msg info" id="storeOff" hidden>ランクの購入は準備中です。もうしばらくお待ちください。</div>
+        <form class="field" id="checkForm" autocomplete="off">
+          <input id="gtInput" name="name" type="text" maxlength="24" placeholder="あなたのゲーマータグ（例: MaYo1234）" aria-label="あなたのゲーマータグ" spellcheck="false" autocapitalize="off">
+          <button class="btn main" type="submit" id="checkBtn">確認する</button>
+        </form>
+        <div id="buyArea" hidden>
+          <div class="who" id="whoText"></div>
+          <div class="buy-btns">
+            <button class="buy-btn" type="button" data-rank="plus"><span>＋ランク</span><small data-price="plus">100 円</small></button>
+            <button class="buy-btn" type="button" data-rank="ultimate"><span>U ランク</span><small data-price="ultimate">500 円</small></button>
+          </div>
+          <label class="agree"><input type="checkbox" id="agree"><span><a href="#rules">サーバーのルール・利用規約</a>と<a href="#law">特定商取引法に基づく表記</a>を読んで、同意します。<b>未成年の人は、保護者の人に聞いてから買ってください。</b></span></label>
+        </div>
+        <div class="msg" id="storeMsg" hidden></div>
+        <ol class="store-steps">
+          <li>ゲーマータグを入れて「確認する」</li>
+          <li>ほしいランクを選ぶと、支払いのページ（Stripe）に移動します</li>
+          <li>支払いが終わると、1 分ほどでサーバーにランクが付きます（オフラインでも、次に入った時に付いています）</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- アクセサリー・ペット -->
+  <section class="section" id="cosmetics">
+    <div class="wrap">
+      <h2 class="title fade">アクセサリー・ペット</h2>
+      <p class="lead fade">U ランク以上の人は、ハブで肩や頭に小さいピエロを乗せたり、ペットを連れて歩けます</p>
+      <div class="cos">
+        <div class="cos-main box fade">
+          <img src="/_server/img/shoulder.webp" alt="右肩にピエロ、左肩にブラックピエロを乗せたプレイヤー" width="360" height="360" loading="lazy">
+          <p class="note">右肩・左肩・頭の上の 3 か所に乗せられます</p>
+        </div>
+        <div class="cos-list">
+          <div class="cos-item box fade"><img src="/_server/img/acc-piero.webp" alt="" width="104" height="104" loading="lazy"><div><h3>ピエロ <span class="tag">アクセサリー</span></h3><p>赤い髪のピエロ。肩や頭の上にちょこんと乗ります。</p></div></div>
+          <div class="cos-item box fade"><img src="/_server/img/acc-black.webp" alt="" width="104" height="104" loading="lazy"><div><h3>ブラックピエロ <span class="tag">アクセサリー</span></h3><p>黒い服と赤い目のピエロ。ピエロと並べて乗せることもできます（YT ランク）。</p></div></div>
+          <div class="cos-item box fade"><img src="/_server/img/pet.webp" alt="" width="104" height="104" loading="lazy"><div><h3>ちびキャラ <span class="tag">ペット</span></h3><p>頭の大きい、ちびキャラのペット。ハブであなたのうしろをついて歩きます。<b>名前もつけられます</b>。</p></div></div>
+        </div>
+      </div>
+      <div class="how box fade">💎 <b>使い方：</b>ハブのホットバーにある <b>エメラルド（ランク特典）</b> を使う →「アクセサリー」で付ける場所と種類を選ぶ／「ペット」でペットを出す・名前をつける。ペットをさわると、名前を変えるメニューが出ます。カスタム鯖もここから作れます。</div>
+    </div>
+  </section>
+
+  <!-- 運営 -->
+  <section class="section" id="staff">
+    <div class="wrap">
+      <h2 class="title fade">運営</h2>
+      <p class="lead fade">YouTube グループ「かめん部」の 2 人で運営しています</p>
+      <div class="staff">
+        <div class="member box fade">
+          <div class="av"><img src="/_server/img/mayo.webp" alt="" width="132" height="132" loading="lazy"></div>
+          <h3>MaYo</h3>
+          <div class="aka">まよ</div>
+          <span class="tag role">👑 オーナー・サーバー管理</span>
+          <ul><li>まよ鯖・れいくろ鯖・かめん部の運営</li><li>ピエロアドオン＆近接VC の製作者</li><li>報告・質問は MaYo の DM へ</li></ul>
+        </div>
+        <div class="member box fade">
+          <div class="av"><img src="/_server/img/reikuro.webp" alt="" width="132" height="132" loading="lazy"></div>
+          <h3>れいくろ</h3>
+          <div class="aka">れいくろはいぶ</div>
+          <span class="tag role">👑 かめん部リーダー</span>
+          <ul><li>かめん部の YouTube チャンネル管理</li><li>アドオン・モデル制作</li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ルール・利用規約 -->
+  <section class="section" id="rules">
+    <div class="wrap">
+      <h2 class="title fade">ルール・利用規約</h2>
+      <p class="lead fade">みんなが楽しく遊べるように、下のルールを守ってください</p>
+      <div class="rules">
+        <div class="box fade">
+          <h3>🚫 禁止していること</h3>
+          <ul class="ban">
+            <li>荒らし・スパム</li>
+            <li>サーバーへのハッキング・攻撃</li>
+            <li>チート（不正なクライアント・Mod・マクロなど）</li>
+            <li>バグの利用</li>
+          </ul>
+        </div>
+        <div class="box fade">
+          <h3>📩 報告・お問い合わせ</h3>
+          <ul>
+            <li>意見・ルール違反・バグの報告は <b>MaYo の DM</b> へ</li>
+            <li>バグを見つけたら、使わずに報告してください</li>
+            <li>ルールを守らない人は、運営の判断で注意・キック・BAN することがあります</li>
+          </ul>
+        </div>
+      </div>
+      <div class="terms box fade">
+        <h3>📜 ランクの購入について（利用規約）</h3>
+        <ol>
+          <li>ランクは、Minecraft 統合版サーバー「仮面部鯖」の中だけで使える特典です。購入したゲーマータグ（アカウント）に付きます。</li>
+          <li>ランクの特典は見た目と遊び方を広げるもので、試合で強くなるもの（ゲームを有利にするもの）は売っていません。</li>
+          <li>ランクの内容・値段は、変わることがあります。</li>
+          <li>ランクが付いたあとの返金はできません。支払いが終わったのにランクが付かない時は、MaYo の DM に連絡してください（調べて、付けるか返金します）。</li>
+          <li>ルール違反で BAN された場合も、ランクの返金はありません。</li>
+          <li>サーバーは、メンテナンスや故障などで止まることがあります。</li>
+          <li>未成年の人は、保護者の人の同意をもらってから購入してください。</li>
+        </ol>
+      </div>
+      <details class="law box fade" id="law">
+        <summary>特定商取引法に基づく表記</summary>
+        <table>
+          <tr><th>販売事業者・運営責任者</th><td>仮面部鯖 運営（MaYo）<br><span class="note">氏名・住所・電話番号は、請求があれば遅滞なく開示します</span></td></tr>
+          <tr><th>お問い合わせ</th><td>Discord サーバー（<a href="https://discord.com/invite/2MQgrPfKHC" target="_blank" rel="noopener">discord.com/invite/2MQgrPfKHC</a>）の MaYo の DM</td></tr>
+          <tr><th>販売価格</th><td>＋ランク 100 円、U ランク 500 円（＋ランクからは 400 円）。表示はすべて税込です</td></tr>
+          <tr><th>商品代金以外に必要な料金</th><td>インターネットの通信料</td></tr>
+          <tr><th>支払い方法</th><td>クレジットカードなど（Stripe の支払いページで選べるもの）</td></tr>
+          <tr><th>支払いの時期</th><td>購入の手続きをした時</td></tr>
+          <tr><th>引き渡しの時期</th><td>支払いが終わってすぐ（サーバーで自動で付きます。ふつう 1 分ほど）</td></tr>
+          <tr><th>返品・キャンセル</th><td>デジタルの特典のため、ランクが付いたあとの返品・キャンセルはできません。付かなかった時は返金します</td></tr>
+          <tr><th>動作環境</th><td>Minecraft 統合版（Bedrock Edition）が遊べる機器と、Microsoft アカウント</td></tr>
+        </table>
+      </details>
+    </div>
+  </section>
+
+  <!-- Discord -->
+  <section class="section" id="discord">
+    <div class="wrap">
+      <div class="cta box fade">
+        <h2>Discord サーバーに参加しよう！</h2>
+        <p>お知らせ・YT ランクの申請・ブーストの特典・報告は Discord で</p>
+        <a class="btn discord" href="https://discord.com/invite/2MQgrPfKHC" target="_blank" rel="noopener"><img src="/_server/img/discord-white.png" alt="" width="24" height="24">Discord に参加する</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="links">
+    <a href="https://m-ayosaba.com/">まよ鯖.COM</a>
+    <a href="https://kamen.m-ayosaba.com/">かめん部</a>
+    <a href="https://download.m-ayosaba.com/">ダウンロード</a>
+    <a href="https://discord.com/invite/2MQgrPfKHC" target="_blank" rel="noopener">Discord</a>
+  </div>
+  <p>© 仮面部鯖 / かめん部</p>
+  <p>Minecraft の公式のサービスではありません。Mojang・Microsoft が認めたものではなく、関係もありません。<br>NOT AN OFFICIAL MINECRAFT SERVICE. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
+</footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var all = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
+  var toastTimer = 0;
+  function toast(t) { var el = $("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2200); }
+  function getJSON(url, opt) {
+    return fetch(url, opt).then(function (r) { return r.json().catch(function () { return { ok: false, error: "HTTP " + r.status }; }); });
+  }
+
+  // ---- ナビ ----
+  var nav = $("nav"), toggle = $("navToggle"), links = $("navLinks");
+  window.addEventListener("scroll", function () { nav.classList.toggle("solid", window.scrollY > 30); }, { passive: true });
+  toggle.addEventListener("click", function () {
+    var open = links.classList.toggle("open");
+    toggle.classList.toggle("open", open);
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  all("#navLinks a").forEach(function (a) { a.addEventListener("click", function () { links.classList.remove("open"); toggle.classList.remove("open"); toggle.setAttribute("aria-expanded", "false"); }); });
+
+  // ---- ふわっと出す ----
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }); }, { rootMargin: "0px 0px -40px 0px" });
+    all(".fade").forEach(function (el) { io.observe(el); });
+  } else all(".fade").forEach(function (el) { el.classList.add("in"); });
+
+  // ---- ゲーマータグをコピー ----
+  $("copyGt").addEventListener("click", function () {
+    var t = $("gtText").textContent;
+    var done = function () { toast("「" + t + "」をコピーしました"); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function () { toast("コピーできませんでした"); });
+    else { var r = document.createRange(); r.selectNodeContents($("gtText")); var s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand("copy"); done(); } catch (e) { toast("コピーできませんでした"); } }
+  });
+
+  // ---- いまの人数 ----
+  function showStatus(s) {
+    var live = s && s.ok && s.live;
+    all("[data-st]").forEach(function (el) { var k = el.getAttribute("data-st"); el.textContent = live && typeof s[k] === "number" ? s[k] : "-"; });
+    $("heroDot").classList.toggle("on", !!live);
+    if (live) {
+      $("heroLive").textContent = s.online + " 人がプレイ中";
+      var extra = [];
+      if (s.queue) extra.push("ピエロの待ち " + s.queue + " 人");
+      if (s.matches) extra.push("試合中 " + s.matches + " 試合");
+      var sec = Math.max(0, Math.round((s.now - s.at) / 1000));
+      $("statNote").textContent = (extra.length ? extra.join("・") + "　" : "") + "（" + sec + " 秒前の情報）";
+    } else {
+      $("heroLive").textContent = "サーバーの情報を確認中";
+      $("statNote").textContent = !(s && s.ok) ? "サーバーの情報を読み込めませんでした" : s.at ? "サーバーから最近の情報が届いていません（メンテナンス中かもしれません）" : "サーバーからの情報がまだ届いていません";
+    }
+  }
+  function loadStatus() { getJSON("/api/mc/status").then(showStatus, function () { showStatus(null); }); }
+  loadStatus();
+  setInterval(function () { if (!document.hidden) loadStatus(); }, 30000);
+
+  // ---- ランクの購入 ----
+  var store = { enabled: false, name: "" };
+  function storeMsg(text, kind) { var el = $("storeMsg"); el.hidden = !text; el.textContent = text || ""; el.className = "msg " + (kind || "err"); }
+  getJSON("/api/store/info").then(function (j) {
+    store.enabled = !!(j && j.enabled);
+    if (!store.enabled) { $("storeOff").hidden = false; $("checkBtn").disabled = true; $("gtInput").disabled = true; }
+    else if (j.test) { var t = $("storeOff"); t.hidden = false; t.textContent = "いまはテスト中です（本当のお金は動きません。Stripe のテスト用カード 4242 4242 4242 4242 で試せます）"; }
+  }, function () {});
+
+  $("checkForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var name = $("gtInput").value.trim();
+    storeMsg("");
+    $("buyArea").hidden = true;
+    if (!name) return storeMsg("ゲーマータグを入れてください");
+    $("checkBtn").disabled = true;
+    getJSON("/api/store/check?name=" + encodeURIComponent(name)).then(function (j) {
+      $("checkBtn").disabled = false;
+      if (!j || !j.ok) return storeMsg((j && j.error) || "確認できませんでした");
+      if (!j.found) return storeMsg("「" + name + "」さんは、まだサーバーに来たことがないようです。一度サーバーに入ってから、もう一度ためしてください（つづり・大文字小文字も確かめてください）");
+      store.name = j.name;
+      $("whoText").textContent = j.name + " さん（いまのランク: " + j.rankLabel + "）" + (j.pending ? " ／ 支払いが終わったランクを付ける準備中です" : "");
+      all(".buy-btn").forEach(function (b) {
+        var id = b.getAttribute("data-rank"), p = j.prices ? j.prices[id] : null;
+        b.disabled = p == null;
+        b.querySelector("[data-price]").textContent = p == null ? "もう持っています" : p + " 円";
+      });
+      $("buyArea").hidden = false;
+      if (j.prices && j.prices.plus == null && j.prices.ultimate == null) storeMsg("もう U ランク以上を持っています。ありがとうございます！", "ok");
+    }, function () { $("checkBtn").disabled = false; storeMsg("確認できませんでした。通信を確かめてください"); });
+  });
+
+  all(".buy-btn").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (!$("agree").checked) { storeMsg("ルール・利用規約と特定商取引法に基づく表記を読んで、チェックを入れてください"); $("agree").focus(); return; }
+      var rank = b.getAttribute("data-rank");
+      all(".buy-btn").forEach(function (x) { x.disabled = true; });
+      storeMsg("支払いのページを作っています…", "info");
+      getJSON("/api/store/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: store.name, rank: rank, agree: true }) }).then(function (j) {
+        if (j && j.ok && j.url && /^https:\/\/checkout\.stripe\.com\//.test(j.url)) { location.href = j.url; return; }
+        storeMsg((j && j.error) || "支払いのページを作れませんでした");
+        all(".buy-btn").forEach(function (x) { x.disabled = false; });
+      }, function () { storeMsg("通信できませんでした"); all(".buy-btn").forEach(function (x) { x.disabled = false; }); });
+    });
+  });
+
+  // ---- 支払いのあと（?paid=cs_…）----
+  var q = new URLSearchParams(location.search);
+  var paid = q.get("paid");
+  if (q.get("canceled")) { storeMsg("支払いをやめました。お金は払われていません。", "info"); }
+  if (paid) {
+    $("paidBox").hidden = false;
+    setTimeout(function () { $("paidBox").scrollIntoView({ block: "center" }); }, 300);
+    var tries = 0;
+    var check = function () {
+      tries++;
+      getJSON("/api/store/session?id=" + encodeURIComponent(paid)).then(function (j) {
+        if (j && j.ok && j.paid) {
+          $("paidTitle").textContent = j.granted ? "🎉 " + j.name + " さんに " + j.rankLabel + " ランクが付きました！" : "🎉 ご購入ありがとうございます！";
+          $("paidText").textContent = j.granted ? "特典はハブのエメラルド（ランク特典）から使えます。" : j.name + " さんの " + j.rankLabel + " ランクを、サーバーで付けています（ふつう 1 分ほど。オフラインでも、次に入った時に付いています）。";
+          if (!j.granted && tries < 40) setTimeout(check, 15000);
+        } else if (j && j.ok && !j.paid) {
+          $("paidTitle").textContent = "支払いを確認しています…";
+          $("paidText").textContent = "支払いがまだ終わっていないようです。コンビニ払いなどの時は、払ったあとに付きます。";
+          if (tries < 20) setTimeout(check, 15000);
+        } else {
+          $("paidTitle").textContent = "支払いを確認できませんでした";
+          $("paidText").textContent = ((j && j.error) || "") + " 支払いが終わっているのにランクが付かない時は、MaYo の DM に連絡してください。";
+        }
+      }, function () { if (tries < 20) setTimeout(check, 15000); });
+    };
+    check();
+    if (history.replaceState) history.replaceState(null, "", location.pathname + "#store");
+  }
+})();
+</script>
+</body>
+</html>

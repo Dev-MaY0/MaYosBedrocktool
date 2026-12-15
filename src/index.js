@@ -17,6 +17,7 @@
 //  - /api/admin/works … 作品を書く・直す・消す（/setup/ にログインした管理者だけ）
 //  - /api/downloads … ダウンロード配布（download.m-ayosaba.com に出す・公開したものだけ）。/img/<ID>・/file/<ID>/<名前>
 //  - /api/admin/downloads … 配布するものを投稿・直す・消す。/api/admin/downloads/chunk はファイルの部品（1MB ずつ）
+//  - /api/mc/…・/api/store/… … 仮面部鯖のページ（server.m-ayosaba.com）の人数・ランクの購入（src/mcserver.js）
 //  制作: MaYo (mayo01297)  二次配布禁止
 // =====================================================================
 import { GuildRoom, CODE_RE } from "./guild.js";
@@ -28,6 +29,7 @@ import { checkPage, badCodePage } from "./checkpage.js";
 import { testRelay } from "./relaycheck.js";
 import { gatePage, isSetupAuthed, sessionCookie, sameHash, withSetupKey } from "./setupgate.js";
 import { DL_CHUNK } from "./downloads.js";
+import { handleMcApi } from "./mcserver.js";
 
 export { GuildRoom };
 
@@ -169,7 +171,7 @@ function wwwRedirect(request, url, env) {
   if ((request.headers.get("Upgrade") || "").toLowerCase() === "websocket") return null;
   const mains = [];
   try { const m = new URL(String(env.SITE_URL || "").trim()); if (m.protocol === "https:") mains.push(m.hostname.toLowerCase()); } catch (e) { /* なし */ }
-  for (const h of [env.HOME_HOST, env.KAMEN_HOST, env.DL_HOST]) if (h && String(h).trim()) mains.push(String(h).trim().toLowerCase());
+  for (const h of [env.HOME_HOST, env.KAMEN_HOST, env.DL_HOST, env.SERVER_HOST]) if (h && String(h).trim()) mains.push(String(h).trim().toLowerCase());
   const host = url.hostname.toLowerCase();
   const to = mains.find(m => host === "www." + m);
   if (!to) return null;
@@ -181,6 +183,7 @@ function wwwRedirect(request, url, env) {
  *   "home"  … HOME_HOST（m-ayosaba.com）… まよ鯖のホーム（public/_home/）
  *   "kamen" … KAMEN_HOST（kamen.m-ayosaba.com）… かめん部（public/_kamen/）
  *   "dl"    … DL_HOST（download.m-ayosaba.com）… ダウンロード配布（public/_dl/）
+ *   "server" … SERVER_HOST（server.m-ayosaba.com）… 仮面部鯖（Minecraft サーバー）のページ（public/_server/）
  *   "tool"  … それ以外ぜんぶ（tool.m-ayosaba.com・workers.dev・VPS）… このツール
  */
 export function siteOfHost(host, env) {
@@ -191,6 +194,8 @@ export function siteOfHost(host, env) {
   if (kamen && h === kamen) return "kamen";
   const dl = String(env.DL_HOST || "").trim().toLowerCase();
   if (dl && h === dl) return "dl";
+  const server = String(env.SERVER_HOST || "").trim().toLowerCase();
+  if (server && h === server) return "server";
   return "tool";
 }
 
@@ -267,7 +272,8 @@ export default {
     if (path === "/" && (request.method === "GET" || request.method === "HEAD") && env.ASSETS) {
       const site = siteOfHost(url.hostname, env);
       if (site === "tool") return env.ASSETS.fetch(request);
-      return env.ASSETS.fetch(new Request(url.origin + (site === "home" ? "/_home/" : site === "dl" ? "/_dl/" : "/_kamen/"), { method: request.method, headers: request.headers }));
+      const dir = { home: "/_home/", dl: "/_dl/", server: "/_server/", kamen: "/_kamen/" }[site] || "/_kamen/";
+      return env.ASSETS.fetch(new Request(url.origin + dir, { method: request.method, headers: request.headers }));
     }
     // ---- 制作依頼のページ（m-ayosaba.com/shop/〜 → public/_home/shop/〜）----
     if (/^\/shop(?:\.html|\/.*)?$/.test(url.pathname) && (request.method === "GET" || request.method === "HEAD") && env.ASSETS) {
@@ -291,6 +297,12 @@ export default {
     }
 
     if (request.method === "OPTIONS") return cors(new Response(null, { status: 204 }));
+
+    // 仮面部鯖のページ（server.m-ayosaba.com）：いまの人数・ランクの購入・サーバーとのやりとり（src/mcserver.js）
+    if (path.startsWith("/api/mc/") || path.startsWith("/api/store/")) {
+      const res = await handleMcApi(request, env, url, path);
+      if (res) return res;
+    }
 
     if (path === "/health") {
       return new Response("近接VC Bot は動いています（制作: MaYo / mayo01297）", { headers: { "Content-Type": "text/plain; charset=utf-8" } });

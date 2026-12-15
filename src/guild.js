@@ -14,6 +14,7 @@ import { WS_ENCRYPT_PROTOCOL, beginKeyExchange, finishKeyExchange, newCipherStat
 import { webMethods } from "./webvc.js";
 import { chatMethods, CHAT_TAG } from "./chat.js";
 import { loadNews, publicNews, newsOp } from "./news.js";
+import { mcRoom } from "./mcserver.js";
 import { shopOp } from "./shop.js";
 import { loadWorks, publicWorks, worksOp, loadWorkImage } from "./works.js";
 import { loadDownloads, publicDownloads, downloadsOp, loadDownloadImage, putChunk, openFile } from "./downloads.js";
@@ -166,6 +167,8 @@ export class GuildRoom {
       await this.storage.put("appConfig", { ...cur, ...(await request.json()) });
       return json({ ok: true });
     }
+    // 仮面部鯖のページ（"__mcserver__" の部屋だけが使う。中身は src/mcserver.js）
+    if (url.pathname.startsWith("/mc/")) return mcRoom(this.storage, request);
     // 制作依頼（"__config__" の部屋だけが使う。中身は src/shop.js）
     if (url.pathname === "/shop/op" && request.method === "POST") {
       let body = {};

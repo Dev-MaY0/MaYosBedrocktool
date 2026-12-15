@@ -33,6 +33,7 @@ binding = "ASSETS"
 #   /_admin/*     … 設定ページの本体の置き場。外から直接は見せない（いつも 404）
 #   /             … トップ。ひらいたアドレスで、ツール・まよ鯖のホーム・かめん部のどれかを返す
 #   /shop/*       … まよ鯖.COM の制作依頼のページ（public/_home/shop/）
+#   /api/mc/*・/api/store/* … 仮面部鯖のページの人数・ランクの購入（/api/* に入っている）
 run_worker_first = ["/", "/shop", "/shop.html", "/shop/*", "/v/*", "/ws/*", "/connect/*", "/api/*", "/interactions", "/health", "/new", "/setup", "/setup/*", "/_admin/*"]
 
 [vars]
@@ -48,6 +49,10 @@ HOME_HOST = "m-ayosaba.com"
 KAMEN_HOST = "kamen.m-ayosaba.com"
 # ダウンロード配布（public/_dl/）。投稿は /setup/ の「ダウンロード配布」から。カスタムドメインに download.m-ayosaba.com を追加してください
 DL_HOST = "download.m-ayosaba.com"
+# 仮面部鯖（Minecraft サーバー）のページ（public/_server/）。カスタムドメインに server.m-ayosaba.com を追加してください
+#   ランクの購入には、シークレット STRIPE_SECRET_KEY（Stripe の「シークレットキー」sk_live_〜／ためす時は sk_test_〜）と
+#   SERVER_KEY（サーバーの合言葉。サーバーの PC で node tools/site-key.mjs を実行すると表示される）を入れます
+SERVER_HOST = "server.m-ayosaba.com"
 # まよ鯖のホームに出す人数を読む Discord の招待コード（discord.gg/〜 の 〜）。"" にすると、ページに書いた人数のまま
 HOME_DISCORD_INVITE = "rnNZg3bsq3"
 # リレー（中継サーバー）のアドレス。ふつうはサイトの /setup/ で入れるので、ここは書かなくてOK。
