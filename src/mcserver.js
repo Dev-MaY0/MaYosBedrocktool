@@ -1,13 +1,14 @@
 // =====================================================================
 //  仮面部鯖（Minecraft サーバー）のページ server.m-ayosaba.com の API
-//   - GET  /api/mc/status      … いまの人数（サーバーが 30 秒ごとに送ってくる）
+//   - GET  /api/mc/status      … いまの人数（サーバーが 10 秒ごとに送ってくる）
 //   - POST /api/mc/push        … サーバー（VPS の管理プログラム）から：人数・来たことのある人の名前とランク・付け終わった注文
-//                                 返事で「まだ付けていない注文」を返す（サーバーに外からつなぐ口は要らない）
+//                                 返事で「まだ付けていない注文」と、管理者用ページのお知らせ・宣伝の設定を返す（サーバーに外からつなぐ口は要らない）
 //                                 合言葉はシークレット SERVER_KEY（サーバーの data/site.json の key と同じ）
 //   - GET  /api/store/info     … ランクを買えるか（STRIPE_SECRET_KEY が入っているか）と値段
 //   - GET  /api/store/check    … ?name=<ゲーマータグ> そのプレイヤーがいるか・いまのランク
 //   - POST /api/store/checkout … { name, rank, agree } Stripe の支払いページを作って、その URL を返す
 //   - GET  /api/store/session  … ?id=<cs_…> 支払いが終わったか（支払いのあとのお礼の表示）
+//   - /api/mc/admin/〜         … 管理者用ページ（server.m-ayosaba.com/admin）。src/mcadmin.js
 //  支払いは Stripe Checkout（カード・コンビニなどは Stripe のダッシュボードで選ぶ）。カードの番号はこのサイトを通らない
 //  データは Durable Object（GUILD）の "__mcserver__" という部屋に入れる（中身は GuildRoom.fetch の /mc/〜 → mcRoom）
 //  制作: MaYo (mayo01297)  二次配布禁止
@@ -24,6 +25,8 @@ export const RANK_LABEL = { default: "なし", plus: "＋", ultimate: "U", yt: "
 
 /** ＋ランクの人が U ランクにする時は、差額（500 − 100 = 400 円）。false にすると、いつも 500 円 */
 const UPGRADE_PAYS_DIFFERENCE = true;
+
+import { handleAdminApi, adminRoom, adminOnPush } from "./mcadmin.js";
 
 const STATUS_FRESH_MS = 2 * 60000;          // これより古い人数は「いま」ではない
 const PENDING_LIMIT_MS = 30 * 60000;        // 支払いページは 30 分で切れる（Stripe の最短）
@@ -122,6 +125,8 @@ function pageOrigin(env, url) {
 // ---------------------------------------------------------------------
 export async function handleMcApi(request, rawEnv, url, path) {
   const env = withCleanSecrets(rawEnv);
+  // 管理者用ページ（お知らせ・宣伝・管理者）
+  if (path.startsWith("/api/mc/admin/")) return handleAdminApi(request, env, url, path);
   // いまの人数（だれでも）
   if (path === "/api/mc/status" && request.method === "GET") {
     const s = await callRoom(env, "status");
@@ -153,7 +158,7 @@ export async function handleMcApi(request, rawEnv, url, path) {
         console.log(JSON.stringify({ ev: "stripe_sync_error", error: String(e.message || e) }));
       }
     }
-    return json({ ok: true, orders: r.orders || [] });
+    return json({ ok: true, orders: r.orders || [], ...(r.notices ? { notices: r.notices } : {}), ...(r.ads ? { ads: r.ads } : {}) });
   }
 
   // ランクを買えるか
@@ -281,6 +286,9 @@ export async function mcRoom(storage, request) {
 
   if (p === "status") return json({ status: (await storage.get("status")) || null });
 
+  // 管理者用ページ（src/mcadmin.js）
+  if (p.startsWith("admin/")) return json(await adminRoom(storage, p.slice(6), body, now));
+
   if (p === "push") {
     const s = body.status && typeof body.status === "object" ? body.status : {};
     const num = v => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(100000, Math.floor(Number(v)))) : 0);
@@ -295,8 +303,10 @@ export async function mcRoom(storage, request) {
       if (orders[id] && !orders[id].done) { orders[id].done = now; changed = true; }
     }
     if (changed) await storage.put("orders", orders);
+    // 管理者用ページのお知らせ・宣伝（流し終わった物を記録して、まだの物を渡す）
+    const admin = await adminOnPush(storage, body.notices, now);
     // Stripe に聞きに行くかは Worker が決める（いつ支払いページを作ったか・いつ聞いたか）
-    return json({ ok: true, orders: pendingOf(orders), lastCheckoutAt: (await storage.get("lastCheckoutAt")) || 0, stripeSyncAt: (await storage.get("stripeSyncAt")) || 0 });
+    return json({ ok: true, orders: pendingOf(orders), ...admin, lastCheckoutAt: (await storage.get("lastCheckoutAt")) || 0, stripeSyncAt: (await storage.get("stripeSyncAt")) || 0 });
   }
 
   if (p === "orders/add") {

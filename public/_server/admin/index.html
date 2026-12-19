@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<!--
+  仮面部鯖の管理者用ページ（https://server.m-ayosaba.com/admin）
+  Worker が server.m-ayosaba.com の /admin でこのファイルを返します（src/index.js）。API は /api/mc/admin/〜（src/mcadmin.js）
+  ・ログを送る … ゲームのチャット（画面の大きな文字・音も）と Discord のログへ。サーバーが 10 秒ごとに取りに来て流す
+  ・宣伝 … 何分かごとにゲームのチャットへ流す文（Discord サーバーの宣伝など）
+  ・管理者 … オーナーが管理者を足す・消す・パスワードを決め直す
+  「ゲームでの見え方」は、サーバーの orchestrator/lib/notice.js の noticeLine と同じ形にしてあります
+  制作: MaYo (mayo01297)  二次配布禁止
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>仮面部鯖 管理者ページ</title>
+<meta name="theme-color" content="#120e1c">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/png" href="/_server/img/favicon.png">
+<style>
+:root {
+  --bg: #120e1c; --card: rgba(30, 24, 46, .86); --card2: rgba(42, 33, 64, .9);
+  --c1: #9c7cff; --c2: #c9b8ff; --c3: #ff5f8f; --gold: #ffd36b; --green: #45d58e; --red: #ff6b6b;
+  --text: #f6f2ff; --sub: #cfc6e6; --muted: #9a90b5;
+  --line: rgba(190, 170, 255, .16); --line2: rgba(170, 140, 255, .5);
+  --grad: linear-gradient(135deg, #b49bff, #7d5cff 55%, #ff6fa1);
+  --shadow: 0 14px 34px rgba(0, 0, 0, .45);
+  --font: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--bg); }
+body { font-family: var(--font); color: var(--text); line-height: 1.7; -webkit-font-smoothing: antialiased; min-height: 100vh; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--c2); }
+.bg { position: fixed; inset: 0; z-index: -2; background: #120e1c url("/_server/img/bg.webp") center / cover no-repeat; }
+.bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(18, 14, 28, .78), rgba(18, 14, 28, .93)); }
+
+.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 60px; padding: 0 18px; background: rgba(18, 14, 28, .88); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 900; font-size: 1.08rem; text-decoration: none; color: var(--text); white-space: nowrap; }
+.brand img { width: 34px; height: 34px; }
+.brand small { font-size: .72rem; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: var(--grad); color: #fff; }
+.who { display: flex; align-items: center; gap: 10px; font-size: .88rem; color: var(--sub); min-width: 0; }
+.who b { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34vw; }
+
+.wrap { max-width: 980px; margin: 0 auto; padding: 22px 16px 80px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 22px 20px; margin-bottom: 18px; }
+.card h2 { font-size: 1.15rem; font-weight: 900; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+.card .lead { color: var(--sub); font-size: .92rem; margin-bottom: 16px; }
+.narrow { max-width: 440px; margin: 40px auto; }
+.field { margin-bottom: 14px; }
+.field > label, .lbl { display: block; font-weight: 800; font-size: .9rem; margin-bottom: 6px; color: var(--c2); }
+.input, select.input, textarea.input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line2); background: rgba(0, 0, 0, .35); outline: none; transition: border-color .15s, box-shadow .15s; }
+.input:focus { border-color: var(--c1); box-shadow: 0 0 0 3px rgba(156, 124, 255, .25); }
+textarea.input { min-height: 96px; resize: vertical; line-height: 1.6; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.row > .input { flex: 1; min-width: 140px; }
+.hint { color: var(--muted); font-size: .82rem; margin-top: 4px; }
+.err { color: var(--red); font-weight: 700; font-size: .9rem; margin-top: 8px; min-height: 1.2em; }
+.ok { color: var(--green); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 20px; border-radius: 999px; font-weight: 800; border: 0; cursor: pointer; transition: transform .12s, opacity .2s, background .2s; white-space: nowrap; }
+.btn:active { transform: scale(.97); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.main { background: var(--grad); color: #fff; box-shadow: 0 8px 22px rgba(125, 92, 255, .4); }
+.btn.main.confirm { background: linear-gradient(135deg, #ff8a5c, #ff4f7b); }
+.btn.dark { background: rgba(255, 255, 255, .08); border: 1px solid var(--line2); color: #fff; }
+.btn.danger { background: rgba(255, 107, 107, .14); border: 1px solid rgba(255, 107, 107, .5); color: #ffb3b3; }
+.btn.small { padding: 5px 12px; font-size: .82rem; }
+.btn.wide { width: 100%; }
+.linkbtn { background: none; border: 0; color: var(--c2); text-decoration: underline; cursor: pointer; font-size: .86rem; padding: 0; }
+
+.tabs { display: flex; gap: 6px; margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; }
+.tabs button { flex: 0 0 auto; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line); background: rgba(0, 0, 0, .3); color: var(--sub); font-weight: 800; cursor: pointer; }
+.tabs button.on { background: var(--grad); color: #fff; border-color: transparent; }
+
+.statusbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 16px; border-radius: 12px; background: rgba(0, 0, 0, .35); border: 1px solid var(--line); margin-bottom: 14px; font-size: .9rem; color: var(--sub); }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; vertical-align: 1px; }
+.dot.on { background: var(--green); box-shadow: 0 0 8px rgba(69, 213, 142, .8); }
+.dot.off { background: var(--red); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { position: relative; }
+.chip input { position: absolute; opacity: 0; pointer-events: none; }
+.chip span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 999px; border: 1px solid var(--line2); background: rgba(0, 0, 0, .3); cursor: pointer; font-weight: 700; font-size: .88rem; user-select: none; transition: background .15s, border-color .15s; }
+.chip input:checked + span { background: rgba(156, 124, 255, .3); border-color: var(--c1); color: #fff; }
+.chip input:focus-visible + span { outline: 2px solid var(--c2); }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: .92rem; }
+.check input { width: 18px; height: 18px; accent-color: var(--c1); }
+
+.palette { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.palette button { width: 26px; height: 26px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .25); cursor: pointer; font-size: .7rem; font-weight: 900; color: #000; }
+.palette button.fmt { width: auto; padding: 0 8px; background: rgba(255, 255, 255, .1); color: #fff; }
+.templates { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+.preview { margin-top: 6px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.mcchat { background: rgba(0, 0, 0, .62); padding: 10px 12px; font-family: "Minecraft", ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .93rem; line-height: 1.55; white-space: pre-wrap; word-break: break-word; min-height: 2.2em; text-shadow: 2px 2px 0 rgba(0, 0, 0, .55); }
+.mctitle { background: linear-gradient(rgba(0, 0, 0, .25), rgba(0, 0, 0, .45)), url("/_server/img/hub.webp") center / cover; text-align: center; padding: 18px 10px; font-family: ui-monospace, Consolas, monospace; text-shadow: 3px 3px 0 rgba(0, 0, 0, .6); }
+.mctitle .t { font-size: 1.8rem; font-weight: 900; line-height: 1.2; }
+.mctitle .s { font-size: .95rem; margin-top: 4px; }
+.dcprev { background: #313338; color: #dbdee1; padding: 10px 12px; font-size: .9rem; white-space: pre-wrap; word-break: break-word; }
+.dcprev code { background: #1e1f22; padding: 1px 4px; border-radius: 4px; font-size: .82rem; }
+.prevlbl { font-size: .75rem; font-weight: 800; color: var(--muted); padding: 4px 10px; background: rgba(0, 0, 0, .4); }
+
+.history { display: grid; gap: 10px; }
+.item { padding: 12px 14px; border-radius: 12px; background: var(--card2); border: 1px solid var(--line); }
+.item .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .8rem; color: var(--muted); margin-bottom: 4px; align-items: center; }
+.item .txt { font-size: .92rem; white-space: pre-wrap; word-break: break-word; }
+.badge { display: inline-block; font-size: .74rem; font-weight: 800; padding: 1px 9px; border-radius: 999px; background: rgba(156, 124, 255, .2); color: var(--c2); border: 1px solid var(--line2); }
+.st { font-weight: 800; }
+.st.wait { color: var(--gold); }
+.st.done { color: var(--green); }
+.st.expired { color: var(--red); }
+.empty { color: var(--muted); text-align: center; padding: 18px; font-size: .9rem; }
+
+.adrow { padding: 12px; border-radius: 12px; background: var(--card2); border: 1px solid var(--line); margin-bottom: 10px; }
+.adrow .row { margin-top: 8px; justify-content: flex-end; }
+.users { display: grid; gap: 8px; }
+.user { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 14px; border-radius: 12px; background: var(--card2); border: 1px solid var(--line); }
+.user .nm { font-weight: 900; }
+.user .info { color: var(--muted); font-size: .8rem; flex: 1; min-width: 160px; }
+.user .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.owner { background: rgba(255, 211, 107, .16); color: var(--gold); border-color: rgba(255, 211, 107, .5); }
+.you { background: rgba(69, 213, 142, .14); color: var(--green); border-color: rgba(69, 213, 142, .45); }
+.pwshow { font-family: ui-monospace, Consolas, monospace; font-weight: 900; letter-spacing: .04em; }
+
+#toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(30px); opacity: 0; z-index: 50; background: rgba(20, 16, 32, .96); border: 1px solid var(--line2); color: var(--text); padding: 10px 18px; border-radius: 12px; font-weight: 700; box-shadow: var(--shadow); transition: opacity .25s, transform .25s; max-width: calc(100vw - 32px); pointer-events: none; }
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.bad { border-color: rgba(255, 107, 107, .7); color: #ffc4c4; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 720px) {
+  .grid2 { grid-template-columns: 1fr; }
+  .card { padding: 18px 14px; }
+  .who .lbl-in { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+<header class="top">
+  <a class="brand" href="/"><img src="/_server/img/favicon.png" alt=""><span>仮面部鯖</span><small>Admin</small></a>
+  <div class="who" id="who" hidden><span class="lbl-in">ログイン中:</span><b id="who-name"></b><button class="btn dark small" id="logout">ログアウト</button></div>
+</header>
+
+<main class="wrap">
+  <p id="v-loading" class="empty">読み込んでいます…</p>
+
+  <!-- 最初の設定（オーナーを作る）・オーナーのパスワードを決め直す -->
+  <section id="v-setup" class="card narrow" hidden>
+    <h2>🔑 <span id="setup-title">最初の設定</span></h2>
+    <p class="lead" id="setup-lead">いちばん最初の管理者（オーナー）を作ります。ほかの管理者は、あとでオーナーがこのページで足します。</p>
+    <form id="f-setup" autocomplete="off">
+      <div class="field">
+        <label for="s-key">サーバーの合言葉</label>
+        <input class="input" id="s-key" type="password" autocomplete="off" required>
+        <p class="hint">サーバーの PC で <code>node tools/site-key.mjs</code> を実行すると出る合言葉です（Cloudflare のシークレット SERVER_KEY と同じ）。</p>
+      </div>
+      <div class="field">
+        <label for="s-name">あなたの名前（ページでの名前）</label>
+        <input class="input" id="s-name" maxlength="20" autocomplete="username" required placeholder="例: MaYo">
+      </div>
+      <div class="field">
+        <label for="s-pw">パスワード（8 文字以上）</label>
+        <input class="input" id="s-pw" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+      </div>
+      <div class="field">
+        <label for="s-pw2">パスワード（もう一度）</label>
+        <input class="input" id="s-pw2" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+      </div>
+      <button class="btn main wide" type="submit">決める</button>
+      <p class="err" id="setup-err"></p>
+    </form>
+    <p class="hint" id="setup-back" hidden><button class="linkbtn" type="button" data-go="login">ログインにもどる</button></p>
+  </section>
+
+  <!-- ログイン -->
+  <section id="v-login" class="card narrow" hidden>
+    <h2>🔒 管理者ログイン</h2>
+    <p class="lead">仮面部鯖の管理者だけが使えるページです。</p>
+    <form id="f-login">
+      <div class="field">
+        <label for="l-name">名前</label>
+        <input class="input" id="l-name" maxlength="20" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="l-pw">パスワード</label>
+        <input class="input" id="l-pw" type="password" maxlength="128" autocomplete="current-password" required>
+      </div>
+      <button class="btn main wide" type="submit">ログイン</button>
+      <p class="err" id="login-err"></p>
+    </form>
+    <p class="hint">パスワードを忘れた時は、オーナーに決め直してもらってください。<br>
+      <button class="linkbtn" type="button" data-go="reset">オーナーがパスワードを忘れた時（サーバーの合言葉で決め直す）</button></p>
+  </section>
+
+  <!-- 中身 -->
+  <section id="v-main" hidden>
+    <div class="statusbar" id="statusbar"><span><span class="dot"></span>サーバー: 確かめています…</span></div>
+    <nav class="tabs" role="tablist">
+      <button class="on" data-tab="send" role="tab">📢 ログを送る</button>
+      <button data-tab="ads" role="tab">📣 宣伝</button>
+      <button data-tab="users" role="tab">👥 管理者</button>
+      <button data-tab="pass" role="tab">🔑 パスワード</button>
+    </nav>
+
+    <!-- ログを送る -->
+    <div id="t-send" class="tab">
+      <div class="card">
+        <h2>📢 ログを送る</h2>
+        <p class="lead">ゲームのチャットと Discord のログのチャンネルに流します。サーバーが受け取るまで、ふつう 10 秒ほどかかります。</p>
+        <div class="field">
+          <span class="lbl">ログの種類</span>
+          <div class="chips" id="kinds"></div>
+        </div>
+        <div class="field">
+          <label for="from">誰からの連絡か</label>
+          <div class="row">
+            <select class="input" id="from"></select>
+            <input class="input" id="from-other" maxlength="24" placeholder="名前を書く" hidden>
+          </div>
+        </div>
+        <div class="field">
+          <label for="text">内容</label>
+          <textarea class="input" id="text" maxlength="400" placeholder="例: 今日の 20 時からイベントをやります！ハブに集まってください"></textarea>
+          <div class="row" style="justify-content: space-between">
+            <div class="palette" id="palette" aria-label="文字の色"></div>
+            <span class="hint" id="count">0 / 400</span>
+          </div>
+          <p class="hint">色のボタンを押すと、その後ろの文字の色が変わります（&amp;e のように書いても OK）。改行もそのまま出ます。</p>
+          <div class="templates" id="templates"></div>
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <span class="lbl">送る先</span>
+            <div class="checks">
+              <label class="check"><input type="checkbox" id="to-game" checked>ゲームのチャット</label>
+              <label class="check"><input type="checkbox" id="to-title">画面に大きく出す</label>
+              <label class="check"><input type="checkbox" id="to-sound">音を鳴らす</label>
+              <label class="check"><input type="checkbox" id="to-discord" checked>Discord のログ</label>
+            </div>
+          </div>
+          <div class="field">
+            <span class="lbl">ゲームのどのサーバーに</span>
+            <div class="checks" id="send-servers"></div>
+          </div>
+        </div>
+        <div class="field">
+          <span class="lbl">見え方</span>
+          <div class="preview">
+            <div class="prevlbl">ゲームのチャット</div>
+            <div class="mcchat" id="prev-chat"></div>
+            <div id="prev-title-box" hidden>
+              <div class="prevlbl">画面の大きな文字</div>
+              <div class="mctitle"><div class="t" id="prev-title"></div><div class="s" id="prev-sub"></div></div>
+            </div>
+            <div id="prev-dc-box">
+              <div class="prevlbl">Discord のログ</div>
+              <div class="dcprev" id="prev-dc"></div>
+            </div>
+          </div>
+        </div>
+        <button class="btn main wide" id="send">送る</button>
+        <p class="err" id="send-err"></p>
+      </div>
+
+      <div class="card">
+        <h2>🕘 送ったログ</h2>
+        <p class="lead">管理者みんなが送った物（新しい順）。15 分たってもサーバーが受け取らなかった物は流しません。</p>
+        <div class="history" id="history"></div>
+      </div>
+    </div>
+
+    <!-- 宣伝 -->
+    <div id="t-ads" class="tab" hidden>
+      <div class="card">
+        <h2>📣 宣伝</h2>
+        <p class="lead">決まった間隔で、ゲームのチャットに流す文です。だれもいない時は流しません。保存すると 10 秒ほどでサーバーに届きます。</p>
+        <p class="hint" id="ads-now" style="margin-bottom: 12px"></p>
+        <div class="grid2">
+          <div class="field">
+            <span class="lbl">流すか</span>
+            <label class="check"><input type="checkbox" id="ads-on">宣伝を流す</label>
+          </div>
+          <div class="field">
+            <label for="ads-min">間隔</label>
+            <div class="row"><input class="input" id="ads-min" type="number" min="1" max="120" step="1" style="max-width: 110px"><span>分ごと</span></div>
+          </div>
+          <div class="field">
+            <label for="ads-mode">文が 2 つ以上の時</label>
+            <select class="input" id="ads-mode"><option value="rotate">順番に流す</option><option value="random">ランダムに流す</option></select>
+          </div>
+          <div class="field">
+            <span class="lbl">どのサーバーに</span>
+            <div class="checks" id="ads-servers"></div>
+          </div>
+        </div>
+        <span class="lbl">宣伝の文（10 個まで）</span>
+        <div id="ads-list"></div>
+        <div class="row" style="justify-content: space-between; margin-top: 6px">
+          <button class="btn dark small" id="ads-add" type="button">＋ 文を足す</button>
+          <button class="btn main" id="ads-save" type="button">保存する</button>
+        </div>
+        <p class="err" id="ads-err"></p>
+      </div>
+    </div>
+
+    <!-- 管理者 -->
+    <div id="t-users" class="tab" hidden>
+      <div class="card">
+        <h2>👥 管理者</h2>
+        <p class="lead" id="users-lead">このページに入れる人です（10 人まで）。</p>
+        <div class="users" id="users"></div>
+        <div class="item" id="pw-note" style="margin-top:12px" hidden></div>
+      </div>
+      <div class="card" id="add-card" hidden>
+        <h2>➕ 管理者を足す</h2>
+        <p class="lead">最初のパスワードを決めて、本人にだけ伝えてください（Discord の DM など）。本人はログインしたあと「パスワード」で自分のパスワードに変えられます。</p>
+        <form id="f-add" autocomplete="off">
+          <div class="grid2">
+            <div class="field">
+              <label for="a-name">名前（ページでの名前）</label>
+              <input class="input" id="a-name" maxlength="20" required>
+            </div>
+            <div class="field">
+              <label for="a-pw">最初のパスワード（8 文字以上）</label>
+              <div class="row"><input class="input pwshow" id="a-pw" minlength="8" maxlength="128" required autocomplete="off"><button class="btn dark small" type="button" id="a-gen">ランダムに作る</button></div>
+            </div>
+          </div>
+          <label class="check" style="margin-bottom: 12px"><input type="checkbox" id="a-owner">オーナーにする（管理者を足したり消したりできる）</label>
+          <button class="btn main" type="submit">足す</button>
+          <p class="err" id="add-err"></p>
+        </form>
+      </div>
+    </div>
+
+    <!-- 自分のパスワード -->
+    <div id="t-pass" class="tab" hidden>
+      <div class="card narrow" style="margin-top: 0">
+        <h2>🔑 自分のパスワードを変える</h2>
+        <p class="lead">変えると、ほかの端末（スマホ・PC）ではもう一度ログインが要ります。</p>
+        <form id="f-pass">
+          <div class="field"><label for="p-old">いまのパスワード</label><input class="input" id="p-old" type="password" maxlength="128" autocomplete="current-password" required></div>
+          <div class="field"><label for="p-new">新しいパスワード（8 文字以上）</label><input class="input" id="p-new" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></div>
+          <div class="field"><label for="p-new2">新しいパスワード（もう一度）</label><input class="input" id="p-new2" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></div>
+          <button class="btn main wide" type="submit">変える</button>
+          <p class="err" id="pass-err"></p>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // ---- マイクラの色の記号（統合版）----
+  const MC = { 0: "#000000", 1: "#0000aa", 2: "#00aa00", 3: "#00aaaa", 4: "#aa0000", 5: "#aa00aa", 6: "#ffaa00", 7: "#aaaaaa", 8: "#555555", 9: "#5555ff",
+    a: "#55ff55", b: "#55ffff", c: "#ff5555", d: "#ff55ff", e: "#ffff55", f: "#ffffff", g: "#ddd605", h: "#e3d4d1", i: "#cecaca", j: "#443a3b",
+    m: "#971607", n: "#b4684d", p: "#deb12d", q: "#47a036", s: "#2cbaa8", t: "#21497b", u: "#9a5cc6", v: "#eb7114" };
+  const PALETTE = [["f", "白"], ["7", "灰"], ["e", "黄"], ["6", "金"], ["c", "赤"], ["d", "桃"], ["5", "紫"], ["9", "青"], ["b", "水"], ["a", "緑"], ["2", "深緑"], ["u", "藤"]];
+  /** § の色の記号つきの文 → HTML（ゲームでの見え方） */
+  function mc(text, base = "f") {
+    let color = MC[base], bold = false, italic = false, out = "";
+    const parts = String(text ?? "").split(/(§.)/);
+    for (const p of parts) {
+      if (/^§.$/.test(p)) {
+        const c = p[1].toLowerCase();
+        if (MC[c]) { color = MC[c]; bold = false; italic = false; }
+        else if (c === "l") bold = true;
+        else if (c === "o") italic = true;
+        else if (c === "r") { color = MC[base]; bold = false; italic = false; }
+        continue;
+      }
+      if (!p) continue;
+      out += `<span style="color:${color}${bold ? ";font-weight:900" : ""}${italic ? ";font-style:italic" : ""}">${esc(p)}</span>`;
+    }
+    return out;
+  }
+  const plain = (t) => String(t ?? "").replace(/§./g, "");
+  // サイトの gameText と同じ（&e → §e、制御文字を外す）
+  const gameText = (t, max = 400) => String(t ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").replace(/&([0-9a-v])/g, "§$1").replace(/\n{3,}/g, "\n\n").trim().slice(0, max).replace(/§$/, "");
+  /** ゲームのチャットの 1 行（サーバーの notice.js の noticeLine と同じ形） */
+  const noticeLine = (k, text, from) => `${k.color}§l[${k.label}]§r §f${gameText(text)}${from ? ` §7（${from}より）` : ""}`;
+  const dcEsc = (t) => esc(plain(t));
+
+  // ---- 通信 ----
+  async function api(op, body) {
+    const opt = body === undefined ? { credentials: "same-origin" } : { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+    let r, j = {};
+    try { r = await fetch("/api/mc/admin/" + op, opt); } catch (e) { return { ok: false, error: "つながりませんでした。ネットを確かめてください", net: true }; }
+    try { j = await r.json(); } catch (e) { j = { ok: false, error: `うまくいきませんでした（${r.status}）` }; }
+    if (r.status === 401 && j.login && op !== "login") { toast("ログインが切れました。もう一度ログインしてください", true); showLogin(); }
+    return j;
+  }
+  let toastTimer = 0;
+  function toast(msg, bad = false) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.className = "show" + (bad ? " bad" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (t.className = bad ? "bad" : ""), 3800);
+  }
+  const ago = (t, now = Date.now()) => {
+    const s = Math.max(0, Math.round((now - t) / 1000));
+    if (s < 60) return `${s} 秒前`;
+    if (s < 3600) return `${Math.round(s / 60)} 分前`;
+    if (s < 86400) return `${Math.round(s / 3600)} 時間前`;
+    return `${Math.round(s / 86400)} 日前`;
+  };
+  const clock = (t) => new Date(t).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+  // ---- 画面の切りかえ ----
+  const views = ["v-loading", "v-setup", "v-login", "v-main"];
+  function show(id) { for (const v of views) $(v).hidden = v !== id; $("who").hidden = id !== "v-main"; window.scrollTo(0, 0); }
+  let hasUsers = true, me = null, D = null, skew = 0;
+  function showLogin() { stopPoll(); me = null; show("v-login"); setTimeout(() => $("l-name").focus(), 30); }
+  function showSetup(reset) {
+    $("setup-title").textContent = reset ? "オーナーのパスワードを決め直す" : "最初の設定";
+    $("setup-lead").textContent = reset
+      ? "サーバーの合言葉を知っているオーナーだけが使えます。名前に今の自分の名前を入れると、その人のパスワードを決め直します（その人はオーナーになります）。"
+      : "いちばん最初の管理者（オーナー）を作ります。ほかの管理者は、あとでオーナーがこのページで足します。";
+    $("setup-back").hidden = !reset;
+    show("v-setup");
+    setTimeout(() => $("s-key").focus(), 30);
+  }
+  document.addEventListener("click", (e) => {
+    const go = e.target.closest("[data-go]");
+    if (!go) return;
+    if (go.dataset.go === "reset") showSetup(true);
+    if (go.dataset.go === "login") showLogin();
+  });
+
+  async function start() {
+    const s = await api("state");
+    if (s.net) { $("v-loading").textContent = "つながりませんでした。ページを読みこみ直してください。"; return; }
+    hasUsers = !!s.hasUsers;
+    if (s.me) { me = s.me; return enterMain(); }
+    if (!hasUsers) showSetup(false); else showLogin();
+  }
+
+  // ---- 最初の設定・ログイン ----
+  $("f-setup").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("setup-err");
+    err.textContent = "";
+    if ($("s-pw").value !== $("s-pw2").value) { err.textContent = "2 つのパスワードがちがいます"; return; }
+    const btn = e.submitter || e.target.querySelector("button[type=submit]");
+    btn.disabled = true;
+    const r = await api("setup", { key: $("s-key").value, name: $("s-name").value, password: $("s-pw").value });
+    btn.disabled = false;
+    if (!r.ok) { err.textContent = r.error || "できませんでした"; return; }
+    $("f-setup").reset();
+    me = r.me;
+    toast(r.created ? "オーナーを作りました。ようこそ！" : "パスワードを決め直しました");
+    enterMain();
+  });
+  $("f-login").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("login-err");
+    err.textContent = "";
+    const btn = e.submitter || e.target.querySelector("button[type=submit]");
+    btn.disabled = true;
+    const r = await api("login", { name: $("l-name").value, password: $("l-pw").value });
+    btn.disabled = false;
+    if (!r.ok) { err.textContent = r.error || "ログインできませんでした"; $("l-pw").select(); return; }
+    $("l-pw").value = "";
+    me = r.me;
+    enterMain();
+  });
+  $("logout").addEventListener("click", async () => {
+    await api("logout", {});
+    toast("ログアウトしました");
+    showLogin();
+  });
+
+  // ---- 中身 ----
+  async function enterMain() {
+    show("v-main");
+    $("who-name").textContent = me.name + (me.owner ? "（オーナー）" : "");
+    await refresh(true);
+    schedule();
+  }
+  async function refresh(first = false) {
+    const r = await api("data");
+    if (!r.ok) return false;
+    D = r;
+    skew = Date.now() - r.now;
+    me = r.me;
+    $("who-name").textContent = me.name + (me.owner ? "（オーナー）" : "");
+    if (first) buildSendForm();
+    renderStatus();
+    renderFrom();
+    renderHistory();
+    renderUsers();
+    if (first || !adsDirty) loadAds();
+    renderAdsNow();
+    return true;
+  }
+  // 送ったログが「待っています」の間は 3 秒ごと、ほかは 60 秒ごとに読み直す（ページが見えている時だけ）
+  let pollTimer = 0, fastUntil = 0;
+  function stopPoll() { clearTimeout(pollTimer); pollTimer = 0; }
+  function schedule() {
+    stopPoll();
+    const waiting = D && D.notices.some((n) => n.status === "wait");
+    const ms = waiting && Date.now() < fastUntil ? 3000 : 60000;
+    pollTimer = setTimeout(async () => { if (!document.hidden && me) await refresh(); if (me) schedule(); }, ms);
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && me) { refresh().then(schedule); } });
+
+  function renderStatus() {
+    const s = D.status;
+    const now = Date.now() - skew;
+    const live = s && now - s.at < 2 * 60000;
+    $("statusbar").innerHTML = live
+      ? `<span><span class="dot on"></span>サーバーとつながっています（${ago(s.at, now)}）</span><span>いま <b>${s.online}</b> 人（ハブ ${s.hub}・PvP ${s.pvp}・ミニピエロ ${s.mini}・通常ピエロ ${s.piero}）</span>`
+      : `<span><span class="dot off"></span>サーバーとつながっていません${s ? `（最後は ${ago(s.at, now)}）` : ""}。いま送ったログは、つながってから 15 分以内なら流れます</span>`;
+  }
+
+  // ---- ログを送る ----
+  const TEMPLATES = [
+    ["restart", "再起動", "§f1 分後にサーバーを再起動します。§71 分ほどでまた遊べます"],
+    ["maint", "メンテナンス", "§fこれからメンテナンスを始めます。§7終わるまで入れないことがあります"],
+    ["maint", "メンテ終わり", "§aメンテナンスが終わりました！§f また遊べます"],
+    ["event", "イベント", "§f今日の §e20 時§f からイベントをやります！ハブに集まってください"],
+    ["warn", "荒らし注意", "§f荒らし・チートは BAN します。見つけたら Discord で知らせてください"],
+    ["update", "アップデート", "§fサーバーをアップデートしました。§7くわしくは Discord で"],
+  ];
+  let kind = null;
+  function buildSendForm() {
+    $("kinds").innerHTML = D.kinds.map((k, i) => `<label class="chip"><input type="radio" name="kind" value="${esc(k.id)}"${i === 0 ? " checked" : ""}><span>${esc(k.icon)} ${esc(k.label)}</span></label>`).join("");
+    kind = D.kinds[0];
+    $("kinds").onchange = () => {
+      kind = D.kinds.find((k) => k.id === document.querySelector("input[name=kind]:checked").value) || D.kinds[0];
+      $("to-title").checked = !!kind.title;
+      $("to-sound").checked = !!kind.sound;
+      preview();
+    };
+    $("palette").innerHTML = PALETTE.map(([c, n]) => `<button type="button" title="${n}" data-c="${c}" style="background:${MC[c]}"></button>`).join("")
+      + `<button type="button" class="fmt" data-c="l" title="太字"><b>太字</b></button><button type="button" class="fmt" data-c="r" title="元に戻す">元に戻す</button>`;
+    $("palette").onclick = (e) => {
+      const b = e.target.closest("button[data-c]");
+      if (!b) return;
+      insertAt($("text"), "§" + b.dataset.c);
+    };
+    $("templates").innerHTML = '<span class="hint" style="margin-right:4px">よく使う文:</span>' + TEMPLATES.map((t, i) => `<button type="button" class="btn dark small" data-t="${i}">${esc(t[1])}</button>`).join("");
+    $("templates").onclick = (e) => {
+      const b = e.target.closest("button[data-t]");
+      if (!b) return;
+      const [k, , text] = TEMPLATES[Number(b.dataset.t)];
+      const radio = document.querySelector(`input[name=kind][value="${k}"]`);
+      if (radio) { radio.checked = true; $("kinds").onchange(); }
+      $("text").value = text;
+      preview();
+    };
+    serverChecks($("send-servers"), "ss", []);
+    for (const id of ["text", "from", "from-other", "to-game", "to-title", "to-sound", "to-discord"]) $(id).addEventListener("input", preview);
+    $("send-servers").addEventListener("change", preview);
+    $("from").addEventListener("change", () => { $("from-other").hidden = $("from").value !== "__other"; if (!$("from-other").hidden) $("from-other").focus(); preview(); });
+    $("send").addEventListener("click", send);
+  }
+  function insertAt(ta, s) {
+    const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a;
+    ta.value = ta.value.slice(0, a) + s + ta.value.slice(b);
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = a + s.length;
+    ta.dispatchEvent(new Event("input"));
+  }
+  function serverChecks(box, name, selected) {
+    const all = !selected.length;
+    box.innerHTML = `<label class="check"><input type="checkbox" data-all="1"${all ? " checked" : ""}>全部</label>`
+      + D.roles.map((r) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(r.id)}"${all || selected.includes(r.id) ? " checked" : ""}${all ? " disabled" : ""}>${esc(r.label)}</label>`).join("");
+    box.querySelector("[data-all]").onchange = (e) => {
+      for (const c of box.querySelectorAll(`input[name=${name}]`)) { c.disabled = e.target.checked; c.checked = true; }
+    };
+  }
+  const pickedServers = (box, name) => box.querySelector("[data-all]").checked ? [] : [...box.querySelectorAll(`input[name=${name}]:checked`)].map((c) => c.value);
+  let lastFromOpts = "";
+  function renderFrom() {
+    const names = [me.name, ...D.users.map((u) => u.name).filter((n) => n !== me.name)];
+    const opts = [...names.map((n) => [n, n]), ["運営", "運営"], ["運営チーム", "運営チーム"], ["__other", "その他（名前を書く）"]];
+    const key = JSON.stringify(opts);
+    if (key === lastFromOpts) return;
+    const cur = $("from").value;
+    lastFromOpts = key;
+    $("from").innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
+    $("from").value = opts.some(([v]) => v === cur) ? cur : me.name;
+    preview();
+  }
+  const fromValue = () => ($("from").value === "__other" ? $("from-other").value.trim() : $("from").value);
+  function preview() {
+    if (!kind) return;
+    const text = $("text").value;
+    $("count").textContent = `${[...text].length} / 400`;
+    const from = fromValue();
+    const g = gameText(text);
+    const game = $("to-game").checked, dc = $("to-discord").checked;
+    $("prev-chat").innerHTML = game ? (g ? mc(noticeLine(kind, text, from)) : '<span style="color:#888">（内容を書くと、ここに出ます）</span>') : '<span style="color:#888">（ゲームのチャットには流しません）</span>';
+    $("prev-title-box").hidden = !(game && $("to-title").checked);
+    $("prev-title").innerHTML = mc(`${kind.color}§l${kind.label}`);
+    $("prev-sub").innerHTML = mc("§f" + plain(g).split("\n")[0].slice(0, 40));
+    $("prev-dc-box").hidden = !dc;
+    const now = new Date().toLocaleTimeString("ja-JP", { hour12: false });
+    $("prev-dc").innerHTML = g ? `<code>${now}</code> ${esc(kind.icon)} <b>[${esc(kind.label)}]</b> ${dcEsc(g).replace(/\n/g, "<br>&gt; ")}${from ? `（${esc(from)}より）` : ""}` : '<span style="color:#888">（内容を書くと、ここに出ます）</span>';
+  }
+  let confirmTimer = 0;
+  async function send() {
+    const btn = $("send"), err = $("send-err");
+    err.textContent = "";
+    const text = $("text").value;
+    if (!plain(gameText(text)).trim()) { err.textContent = "内容を書いてください"; return; }
+    if (!$("to-game").checked && !$("to-discord").checked) { err.textContent = "送る先を 1 つ以上えらんでください"; return; }
+    if ($("from").value === "__other" && !fromValue()) { err.textContent = "誰からの連絡かを書いてください"; return; }
+    // まちがえて押した時のために、1 回目は「もう一度押すと送ります」
+    if (!btn.classList.contains("confirm")) {
+      btn.classList.add("confirm");
+      btn.textContent = "もう一度押すと送ります";
+      clearTimeout(confirmTimer);
+      confirmTimer = setTimeout(resetSendBtn, 4000);
+      return;
+    }
+    clearTimeout(confirmTimer);
+    btn.disabled = true;
+    btn.textContent = "送っています…";
+    const r = await api("send", {
+      kind: kind.id, text, from: fromValue(),
+      to: { game: $("to-game").checked, title: $("to-title").checked, sound: $("to-sound").checked, discord: $("to-discord").checked },
+      servers: pickedServers($("send-servers"), "ss"),
+    });
+    btn.disabled = false;
+    resetSendBtn();
+    if (!r.ok) { err.textContent = r.error || "送れませんでした"; return; }
+    $("text").value = "";
+    preview();
+    toast("送りました。サーバーが受け取ると「届きました」に変わります");
+    fastUntil = Date.now() + 2 * 60000;
+    await refresh();
+    schedule();
+  }
+  function resetSendBtn() { const b = $("send"); b.classList.remove("confirm"); b.textContent = "送る"; }
+
+  function renderHistory() {
+    const now = Date.now() - skew;
+    const role = (id) => (D.roles.find((r) => r.id === id) || {}).label || id;
+    $("history").innerHTML = D.notices.length ? D.notices.map((n) => {
+      const where = [];
+      if (n.ad || n.to.game) where.push(n.servers.length ? n.servers.map(role).join("・") : "ゲームの全部のサーバー");
+      if (!n.ad && n.to.discord) where.push("Discord");
+      let st;
+      if (n.status === "wait") st = `<span class="st wait">⏳ サーバーが受け取るのを待っています</span>`;
+      else if (n.status === "done") st = `<span class="st done">✔ 届きました${n.result && (n.ad || n.to.game) ? `（${n.result.servers} 台・${n.result.players} 人）` : ""}</span>`;
+      else st = `<span class="st expired">✖ 流していません（サーバーとつながらないまま 15 分たちました）</span>`;
+      const line = n.ad ? n.text : noticeLine({ color: n.color, label: n.label }, n.text, n.from);
+      return `<div class="item"><div class="meta"><span class="badge">${esc(n.icon || "")} ${esc(n.label)}</span><span>${clock(n.at)}（${ago(n.at, now)}）</span><span>送った人: ${esc(n.by)}</span><span>→ ${esc(where.join(" と "))}</span></div>
+        <div class="mcchat" style="border-radius:8px;margin:6px 0">${mc(line)}</div>${st}</div>`;
+    }).join("") : '<p class="empty">まだ送っていません</p>';
+  }
+
+  // ---- 宣伝 ----
+  let adsDirty = false, adsMsgs = [];
+  function currentAds() { return D.ads || (D.vps && D.vps.ads && D.vps.ads.messages.length ? D.vps.ads : null) || D.defaultAds; }
+  function loadAds() {
+    const a = currentAds();
+    $("ads-on").checked = a.enabled !== false;
+    $("ads-min").value = a.intervalMinutes || 5;
+    $("ads-mode").value = a.mode === "random" ? "random" : "rotate";
+    serverChecks($("ads-servers"), "as", a.servers || []);
+    adsMsgs = (a.messages || []).slice();
+    renderAdsList();
+    adsDirty = false;
+  }
+  function renderAdsList() {
+    $("ads-list").innerHTML = adsMsgs.length ? adsMsgs.map((m, i) => `<div class="adrow">
+        <textarea class="input" data-i="${i}" maxlength="400" style="min-height:72px">${esc(m)}</textarea>
+        <div class="preview"><div class="mcchat" data-p="${i}">${mc(gameText(m))}</div></div>
+        <div class="row"><button type="button" class="btn dark small" data-now="${i}">今すぐ 1 回流す</button><button type="button" class="btn danger small" data-del="${i}">消す</button></div>
+      </div>`).join("") : '<p class="empty">文がありません。「＋ 文を足す」で書いてください</p>';
+    $("ads-add").disabled = adsMsgs.length >= 10;
+  }
+  $("ads-list").addEventListener("input", (e) => {
+    const ta = e.target.closest("textarea[data-i]");
+    if (!ta) return;
+    adsMsgs[Number(ta.dataset.i)] = ta.value;
+    document.querySelector(`[data-p="${ta.dataset.i}"]`).innerHTML = mc(gameText(ta.value));
+    adsDirty = true;
+  });
+  $("ads-list").addEventListener("click", async (e) => {
+    const del = e.target.closest("[data-del]"), now = e.target.closest("[data-now]");
+    if (del) { adsMsgs.splice(Number(del.dataset.del), 1); adsDirty = true; renderAdsList(); }
+    if (now) {
+      if (adsDirty) { toast("先に「保存する」を押してください", true); return; }
+      now.disabled = true;
+      const r = await api("adnow", { index: Number(now.dataset.now) });
+      now.disabled = false;
+      if (!r.ok) { toast(r.error || "流せませんでした", true); return; }
+      toast("宣伝を送りました。10 秒ほどで流れます");
+      fastUntil = Date.now() + 2 * 60000;
+      await refresh();
+      schedule();
+    }
+  });
+  for (const id of ["ads-on", "ads-min", "ads-mode"]) $(id).addEventListener("input", () => (adsDirty = true));
+  $("ads-servers").addEventListener("change", () => (adsDirty = true));
+  $("ads-add").addEventListener("click", () => {
+    if (adsMsgs.length >= 10) return;
+    adsMsgs.push("");
+    adsDirty = true;
+    renderAdsList();
+    const tas = $("ads-list").querySelectorAll("textarea");
+    tas[tas.length - 1].focus();
+  });
+  $("ads-save").addEventListener("click", async () => {
+    const err = $("ads-err");
+    err.textContent = "";
+    const btn = $("ads-save");
+    btn.disabled = true;
+    const r = await api("ads", {
+      enabled: $("ads-on").checked, intervalMinutes: Number($("ads-min").value), mode: $("ads-mode").value,
+      servers: pickedServers($("ads-servers"), "as"), messages: adsMsgs,
+    });
+    btn.disabled = false;
+    if (!r.ok) { err.textContent = r.error || "保存できませんでした"; return; }
+    toast("保存しました。10 秒ほどでサーバーに届きます");
+    adsDirty = false;
+    await refresh();
+    loadAds();
+  });
+  function renderAdsNow() {
+    const v = D.vps && D.vps.ads, now = Date.now() - skew;
+    let s = "";
+    if (!v) s = "サーバーの宣伝の様子はまだ届いていません（サーバーが新しい版になると出ます）";
+    else {
+      s = v.enabled ? `サーバーでは今、<b>${v.intervalMinutes} 分ごと</b>に ${v.messages.length} 個の文を${v.mode === "random" ? "ランダムに" : "順番に"}流しています。` : "サーバーでは今、宣伝を<b>流していません</b>。";
+      if (v.lastAt) s += ` 最後に流したのは ${ago(v.lastAt, now)}。`;
+      if (v.enabled && v.nextAt) s += v.nextAt > now ? ` 次はあと約 ${Math.max(1, Math.round((v.nextAt - now) / 60000))} 分（だれかいれば）。` : " 次はまもなく（だれかいれば）。";
+      if (D.ads && v.ver !== D.ads.ver) s += ' <span style="color:var(--gold)">保存した設定がサーバーに届くのを待っています…</span>';
+      else if (!D.ads) s += " （まだこのページで保存していないので、サーバーの設定ファイルの宣伝です）";
+    }
+    if (D.ads) s += `<br>最後に保存した人: ${esc(D.ads.by)}（${clock(D.ads.at)}）`;
+    $("ads-now").innerHTML = s;
+  }
+
+  // ---- 管理者 ----
+  function renderUsers() {
+    const now = Date.now() - skew;
+    $("users-lead").textContent = me.owner ? `このページに入れる人です（${D.users.length} / 10 人）。オーナーは管理者を足す・消す・パスワードを決め直すことができます。` : `このページに入れる人です（${D.users.length} / 10 人）。管理者を足したり消したりできるのはオーナーだけです。`;
+    $("users").innerHTML = D.users.map((u) => {
+      const self = u.name === me.name;
+      const acts = me.owner && !self ? `<div class="acts">
+          <button class="btn dark small" data-reset="${esc(u.name)}">パスワードを決め直す</button>
+          <button class="btn dark small" data-owner="${esc(u.name)}" data-v="${u.owner ? "0" : "1"}">${u.owner ? "オーナーを外す" : "オーナーにする"}</button>
+          <button class="btn danger small" data-remove="${esc(u.name)}">消す</button></div>` : "";
+      return `<div class="user"><span class="nm">${esc(u.name)}</span>${u.owner ? '<span class="badge owner">オーナー</span>' : ""}${self ? '<span class="badge you">あなた</span>' : ""}
+        <span class="info">${u.lastLogin ? `最後のログイン ${ago(u.lastLogin, now)}` : "まだログインしていません"}${u.by ? `・足した人 ${esc(u.by)}` : ""}</span>${acts}</div>`;
+    }).join("");
+    $("add-card").hidden = !me.owner;
+  }
+  /** 足した・決め直したパスワードを出しておく（このページを閉じるまで。サイトには残らない） */
+  function pwNote(msg, name, pw) {
+    const el = $("pw-note");
+    el.hidden = false;
+    el.innerHTML = `<div class="ok" style="font-weight:800">✔ ${esc(msg)}</div>
+      <div class="row" style="margin-top:6px"><span>名前: <b class="pwshow">${esc(name)}</b></span><span>パスワード: <b class="pwshow" id="pw-val">${esc(pw)}</b></span>
+      <button type="button" class="btn dark small" id="pw-copy">パスワードをコピー</button><button type="button" class="btn dark small" id="pw-hide">閉じる</button></div>`;
+    $("pw-copy").onclick = async () => { try { await navigator.clipboard.writeText(pw); toast("コピーしました"); } catch (e) { toast("コピーできませんでした。手で選んでコピーしてください", true); } };
+    $("pw-hide").onclick = () => { el.hidden = true; el.innerHTML = ""; };
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  const genPw = () => {
+    const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const a = crypto.getRandomValues(new Uint32Array(12));
+    return [...a].map((x) => chars[x % chars.length]).join("");
+  };
+  $("a-gen").addEventListener("click", () => { $("a-pw").value = genPw(); });
+  $("f-add").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("add-err");
+    err.textContent = "";
+    const r = await api("users", { op: "add", name: $("a-name").value, password: $("a-pw").value, owner: $("a-owner").checked });
+    if (!r.ok) { err.textContent = r.error || "足せませんでした"; return; }
+    pwNote(`${$("a-name").value.trim()} さんを足しました。名前と最初のパスワードを本人にだけ伝えてください（Discord の DM など）`, $("a-name").value.trim(), $("a-pw").value);
+    toast("管理者を足しました");
+    $("f-add").reset();
+    await refresh();
+  });
+  $("users").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    let body = null, done = "";
+    if (b.dataset.reset) {
+      const pw = genPw();
+      if (!window.confirm(`${b.dataset.reset} さんのパスワードを、次の物に決め直します。\n\n${pw}\n\n本人に伝えてください（あとで本人が変えられます）。よろしいですか？`)) return;
+      body = { op: "reset", name: b.dataset.reset, password: pw };
+      done = "パスワードを決め直しました";
+    } else if (b.dataset.owner) {
+      body = { op: "owner", name: b.dataset.owner, owner: b.dataset.v === "1" };
+      done = b.dataset.v === "1" ? "オーナーにしました" : "オーナーを外しました";
+    } else if (b.dataset.remove) {
+      if (!window.confirm(`${b.dataset.remove} さんを管理者から消します。よろしいですか？`)) return;
+      body = { op: "remove", name: b.dataset.remove };
+      done = "消しました";
+    }
+    if (!body) return;
+    const r = await api("users", body);
+    if (!r.ok) { toast(r.error || "できませんでした", true); return; }
+    toast(done);
+    await refresh();
+    if (b.dataset.reset) pwNote(`${body.name} さんのパスワードを決め直しました。本人にだけ伝えてください（本人はログインしたあと自分で変えられます）`, body.name, body.password);
+  });
+
+  // ---- 自分のパスワード ----
+  $("f-pass").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("pass-err");
+    err.textContent = "";
+    if ($("p-new").value !== $("p-new2").value) { err.textContent = "新しいパスワードが 2 つでちがいます"; return; }
+    const r = await api("password", { old: $("p-old").value, password: $("p-new").value });
+    if (!r.ok) { err.textContent = r.error || "変えられませんでした"; return; }
+    $("f-pass").reset();
+    toast("パスワードを変えました");
+  });
+
+  // ---- タブ ----
+  document.querySelector(".tabs").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-tab]");
+    if (!b) return;
+    for (const x of document.querySelectorAll(".tabs button")) x.classList.toggle("on", x === b);
+    for (const t of ["send", "ads", "users", "pass"]) $("t-" + t).hidden = t !== b.dataset.tab;
+  });
+  window.addEventListener("beforeunload", (e) => { if (adsDirty && me) { e.preventDefault(); e.returnValue = ""; } });
+
+  start();
+})();
+</script>
+</body>
+</html>

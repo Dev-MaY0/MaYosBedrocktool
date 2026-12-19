@@ -34,7 +34,8 @@ binding = "ASSETS"
 #   /             … トップ。ひらいたアドレスで、ツール・まよ鯖のホーム・かめん部のどれかを返す
 #   /shop/*       … まよ鯖.COM の制作依頼のページ（public/_home/shop/）
 #   /api/mc/*・/api/store/* … 仮面部鯖のページの人数・ランクの購入（/api/* に入っている）
-run_worker_first = ["/", "/shop", "/shop.html", "/shop/*", "/v/*", "/ws/*", "/connect/*", "/api/*", "/interactions", "/health", "/new", "/setup", "/setup/*", "/_admin/*"]
+#   /admin        … 仮面部鯖の管理者用ページ（server.m-ayosaba.com/admin だけ。本体は public/_server/admin/）
+run_worker_first = ["/", "/admin", "/admin/", "/shop", "/shop.html", "/shop/*", "/v/*", "/ws/*", "/connect/*", "/api/*", "/interactions", "/health", "/new", "/setup", "/setup/*", "/_admin/*"]
 
 [vars]
 # ふつうは変えない

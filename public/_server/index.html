@@ -2,7 +2,7 @@
 <!--
   仮面部鯖（https://server.m-ayosaba.com/）… Minecraft 統合版サーバー「仮面部鯖」のページ
   このページは Worker が server.m-ayosaba.com の「/」で返します（src/index.js の siteOfHost）。画像は /_server/img/
-  いまの人数は /api/mc/status（サーバーが 30 秒ごとに送ってくる）。ランクの購入は /api/store/〜（Stripe。src/mcserver.js）
+  いまの人数は /api/mc/status（サーバーが 10 秒ごとに送ってくる）。管理者用のページは /admin（public/_server/admin/）。ランクの購入は /api/store/〜（Stripe。src/mcserver.js）
   ランクの値段・特典を変えたら、このページの「ランク」と src/mcserver.js の SHOP_RANKS と、サーバーの config/network.json をそろえてください
   制作: MaYo (mayo01297)  二次配布禁止
 -->
@@ -297,7 +297,7 @@ footer a:hover { color: #fff; }
   <section class="section" id="status">
     <div class="wrap">
       <h2 class="title fade">いまの人数</h2>
-      <p class="lead fade">サーバーから 30 秒ごとに届く、いまの人数です</p>
+      <p class="lead fade">サーバーから 10 秒ごとに届く、いまの人数です</p>
       <div class="stats fade">
         <div class="stat box total"><div class="n" data-st="online">-</div><div class="l">プレイ中</div></div>
         <div class="stat box"><div class="n" data-st="hub">-</div><div class="l">ハブ</div></div>

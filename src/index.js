@@ -18,6 +18,7 @@
 //  - /api/downloads … ダウンロード配布（download.m-ayosaba.com に出す・公開したものだけ）。/img/<ID>・/file/<ID>/<名前>
 //  - /api/admin/downloads … 配布するものを投稿・直す・消す。/api/admin/downloads/chunk はファイルの部品（1MB ずつ）
 //  - /api/mc/…・/api/store/… … 仮面部鯖のページ（server.m-ayosaba.com）の人数・ランクの購入（src/mcserver.js）
+//  - server.m-ayosaba.com/admin … 仮面部鯖の管理者用ページ（public/_server/admin/。API は /api/mc/admin/〜 → src/mcadmin.js）
 //  制作: MaYo (mayo01297)  二次配布禁止
 // =====================================================================
 import { GuildRoom, CODE_RE } from "./guild.js";
@@ -302,6 +303,17 @@ export default {
     if (path.startsWith("/api/mc/") || path.startsWith("/api/store/")) {
       const res = await handleMcApi(request, env, url, path);
       if (res) return res;
+    }
+
+    // 仮面部鯖の管理者用ページ（server.m-ayosaba.com/admin → public/_server/admin/）。ページには秘密は入っていない（API がパスワードを確かめる）
+    if (path === "/admin" && (request.method === "GET" || request.method === "HEAD") && env.ASSETS && siteOfHost(url.hostname, env) === "server") {
+      const inner = await env.ASSETS.fetch(new Request(url.origin + "/_server/admin/", { method: "GET" }));
+      if (!inner.ok) return new Response("Not Found", { status: 404 });
+      return new Response(request.method === "HEAD" ? null : inner.body, { status: 200, headers: {
+        "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      } });
     }
 
     if (path === "/health") {
