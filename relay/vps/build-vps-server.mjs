@@ -3,9 +3,8 @@
 //    node relay/vps/build-vps-server.mjs      （cloudflare フォルダで）
 //  src/ や public/ を変えたら、これで作り直す（VPS の人は sudo mayo-vc update で新しい版になる）。
 //
-//  ※ vps-server.sh はサイトの /download/ からだれでもダウンロードできるので、
-//    src/setupgate.js の PRESET_SETUP_KEY（あらかじめ決めた /setup/ のパスワード）は、中に入れるときに空にする
-//    （VPS ではインストールのときに SETUP_KEY が必ず作られるので、空でも困らない）。
+//  ※ vps-server.sh はサイトの /download/ からだれでもダウンロードできるので、src/ や public/ にパスワードやトークンを書かないこと
+//    （/setup/ のパスワード SETUP_KEY は、VPS ではインストールのときに必ず作られる）。
 //  制作: MaYo (mayo01297)  二次配布禁止
 // =====================================================================
 import fs from "node:fs";
@@ -39,13 +38,7 @@ const OK = /^(src\/[A-Za-z0-9_.-]+\.js|public\/[A-Za-z0-9_.\/-]+|relay\/relay\.m
 const entries = [];
 for (const rel of files) {
   if (!OK.test(rel)) throw new Error("この名前のファイルは入れられません: " + rel);
-  let buf = fs.readFileSync(path.join(ROOT, rel));
-  if (rel === "src/setupgate.js") {
-    const text = buf.toString("utf8");
-    const cut = text.replace(/^export const PRESET_SETUP_KEY = "[^"]*";/m, 'export const PRESET_SETUP_KEY = "";   // 配る版には入れない（VPS は SETUP_KEY を必ず作る）');
-    if (/^export const PRESET_SETUP_KEY = "[^"]+";/m.test(cut)) throw new Error("PRESET_SETUP_KEY を空にできませんでした");
-    buf = Buffer.from(cut, "utf8");
-  }
+  const buf = fs.readFileSync(path.join(ROOT, rel));
   entries.push(`${JSON.stringify(rel)}:${JSON.stringify(buf.toString("base64"))}`);
 }
 const bundle = "{\n" + entries.join(",\n") + "\n}";

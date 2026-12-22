@@ -28,7 +28,7 @@ import { sha256hex } from "./webvc.js";
 import { newKey, notifyWebhook } from "./shop.js";
 import { checkPage, badCodePage } from "./checkpage.js";
 import { testRelay } from "./relaycheck.js";
-import { gatePage, isSetupAuthed, sessionCookie, sameHash, withSetupKey } from "./setupgate.js";
+import { gatePage, isSetupAuthed, sessionCookie, sameHash } from "./setupgate.js";
 import { DL_CHUNK } from "./downloads.js";
 import { handleMcApi } from "./mcserver.js";
 
@@ -260,7 +260,6 @@ const HOME_ERROR_TEXT = {
 
 export default {
   async fetch(request, env, ctx) {
-    env = withSetupKey(env);   // SETUP_KEY が未登録なら、あらかじめ決めたパスワードを使う
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
 

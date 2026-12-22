@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 const WORKERD = require("workerd").default;
-const PORT = 8732, KEY = "Test-Setup-Key-0123456789abcdef";
+const PORT = 8732, NOKEY_PORT = 8735, KEY = "Test-Setup-Key-0123456789abcdef";
 const MARK = "SETUP-PAGE-BODY-MARKER";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fail = 0;
@@ -36,24 +36,27 @@ fs.writeFileSync(path.join(tmp, "assets.js"), `export default { fetch(req) {
   if (p === "/_admin/setup/") return new Response("<!doctype html><html><body>${MARK}</body></html>", { headers: { "Content-Type": "text/html; charset=utf-8" } });
   return new Response("not found", { status: 404 });
 } };\n`);
-fs.writeFileSync(path.join(tmp, "config.capnp"), `using Workerd = import "/workerd/workerd.capnp";
-const config :Workerd.Config = (
-  services = [ (name = "main", worker = .w), (name = "assets", worker = .a), (name = "net", network = (allow = ["public", "private", "local"])) ],
-  sockets = [ (name = "http", address = "127.0.0.1:${PORT}", http = (), service = "main") ],
-);
-const w :Workerd.Worker = (
+// SETUP_KEY を登録した Worker（main）と、登録していない Worker（nokey）を動かす
+const worker = (id, key) => `const ${id} :Workerd.Worker = (
   modules = [ (name = "index.js", esModule = embed "src/index.js"),
 ${mods.filter(f => f !== "index.js").map(f => `    (name = "${f}", esModule = embed "src/${f}")`).join(",\n")} ],
   compatibilityDate = "${compatDate}",
   compatibilityFlags = [${flags.map(f => `"${f}"`).join(", ")}],
-  durableObjectNamespaces = [ (className = "GuildRoom", uniqueKey = "guildroom-gate-test", enableSql = true) ],
+  durableObjectNamespaces = [ (className = "GuildRoom", uniqueKey = "guildroom-gate-test-${id}", enableSql = true) ],
   durableObjectStorage = (inMemory = void),
   globalOutbound = "net",
   bindings = [ (name = "GUILD", durableObjectNamespace = (className = "GuildRoom")), (name = "ASSETS", service = "assets"),
-               (name = "DISCORD_API", text = "http://127.0.0.1:9/api/v10"), (name = "SETUP_KEY", text = "${KEY}"),
+               (name = "DISCORD_API", text = "http://127.0.0.1:9/api/v10"), ${key ? `(name = "SETUP_KEY", text = "${key}"),` : ""}
                (name = "SITE_URL", text = "https://example.workers.dev") ],
 );
-const a :Workerd.Worker = ( modules = [ (name = "assets.js", esModule = embed "assets.js") ], compatibilityDate = "${compatDate}" );
+`;
+fs.writeFileSync(path.join(tmp, "config.capnp"), `using Workerd = import "/workerd/workerd.capnp";
+const config :Workerd.Config = (
+  services = [ (name = "main", worker = .w), (name = "nokey", worker = .n), (name = "assets", worker = .a), (name = "net", network = (allow = ["public", "private", "local"])) ],
+  sockets = [ (name = "http", address = "127.0.0.1:${PORT}", http = (), service = "main"),
+              (name = "nokey", address = "127.0.0.1:${NOKEY_PORT}", http = (), service = "nokey") ],
+);
+${worker("w", KEY)}${worker("n", "")}const a :Workerd.Worker = ( modules = [ (name = "assets.js", esModule = embed "assets.js") ], compatibilityDate = "${compatDate}" );
 `);
 const wd = spawn(WORKERD, ["serve", "--experimental", path.join(tmp, "config.capnp")], { stdio: ["ignore", "pipe", "pipe"] });
 let wdLog = "";
@@ -110,6 +113,17 @@ try {
   check(st.status === 200 && sj.ok === true && sj.needSetupKey === false, "ログイン後の /api/setup/status → 返す（設定用のキーをもう一度は聞かない）");
   const vps = await post("/api/setup/vps", {}, { headers: { Cookie: cookie } });
   check(vps.status === 400, "ログイン後は、API の中の確認（Bot のトークン）まで進む → " + vps.status);
+
+  // ---- SETUP_KEY が未登録のサーバー: だれも入れない ----
+  const nk = (p, o = {}) => fetch(`http://127.0.0.1:${NOKEY_PORT}${p}`, { redirect: "manual", ...o, headers: { "CF-Connecting-IP": freshIp(), "Content-Type": "application/json", ...(o.headers || {}) } });
+  const nkPage = await (await nk("/setup/")).text();
+  check(/ログインできません/.test(nkPage) && !/type="password"/.test(nkPage) && !nkPage.includes(MARK), "SETUP_KEY が未登録 → パスワードの窓も本体も出ない");
+  for (const k of ["", "undefined", KEY]) {
+    const r = await nk("/api/setup/auth", { method: "POST", body: JSON.stringify({ key: k }) });
+    check(r.status === 503 && !r.headers.get("set-cookie"), `SETUP_KEY が未登録 → パスワード「${k ? k.slice(0, 9) : "（空）"}」でも入れない`);
+  }
+  const nkApi = await nk("/api/setup", { method: "POST", body: "{}", headers: { Cookie: cookie } });
+  check(nkApi.status === 401, "SETUP_KEY が未登録 → ほかのサーバーの入室の印でも設定を変えられない");
 
   // ---- にせの Cookie ----
   const [name, val] = cookie.split("=");
